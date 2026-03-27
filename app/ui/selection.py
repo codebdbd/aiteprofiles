@@ -78,7 +78,10 @@ def ensure_context_row_selected(ui, pos) -> None:
             | QItemSelectionModel.SelectionFlag.Current,
         )
     else:
-        ui.table.setCurrentIndex(model.index(index.row(), ui.COL_NAME))
+        selection.setCurrentIndex(
+            model.index(index.row(), ui.COL_NAME),
+            QItemSelectionModel.SelectionFlag.NoUpdate,
+        )
 
 
 def filtered_row_count(ui) -> int:
