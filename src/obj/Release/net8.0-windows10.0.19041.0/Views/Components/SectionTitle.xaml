@@ -1,0 +1,10 @@
+﻿<UserControl x:ConnectionId='1'
+    x:Class="AiteProfiles.Views.Components.SectionTitle"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <TextBlock x:ConnectionId='2'                                   
+               FontSize="20"
+               FontWeight="SemiBold" />
+</UserControl>
+
+

@@ -1,0 +1,244 @@
+using AiteProfiles.Api;
+using AiteProfiles.Core.Configuration;
+using AiteProfiles.Core.Win32;
+using AiteProfiles.Domain.Chrome;
+using AiteProfiles.Runtime;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.UI.Xaml;
+using System;
+
+namespace AiteProfiles;
+
+public partial class App : Microsoft.UI.Xaml.Application
+{
+    public static IServiceProvider Services { get; private set; } = default!;
+
+    private readonly ILogger<App> _logger;
+    private SingleInstanceService? _singleInstanceService;
+    private GlobalHotkeyService? _hotkeyService;
+    private LocalHttpServer? _httpServer;
+    private MainWindow? _mainWindow;
+    private bool _shutdownDone;
+
+    public App()
+    {
+        this.InitializeComponent();
+        Services = Core.ServiceRegistry.BuildServices();
+        _logger = Services.GetRequiredService<ILogger<App>>();
+        this.UnhandledException += HandleUnhandledException;
+    }
+
+    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    {
+        _ = args;
+
+        try
+        {
+            if (!InitializeStartup())
+            {
+                Exit();
+                return;
+            }
+
+            _mainWindow = Services.GetRequiredService<MainWindow>();
+            _mainWindow.ShowWindow();
+            StartRuntimeServices(_mainWindow);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogCritical(ex, "Startup failed.");
+            NativeMessageBox.ShowError(
+                AppConfig.AppName,
+                $"Application startup failed.{Environment.NewLine}{Environment.NewLine}{ex.Message}");
+            Exit();
+        }
+    }
+
+    private bool InitializeStartup()
+    {
+        _singleInstanceService = Services.GetRequiredService<SingleInstanceService>();
+
+        var acquired = AcquireSingleInstanceOrNotifyExisting();
+        if (!acquired)
+        {
+            return false;
+        }
+
+        var chrome = Services.GetRequiredService<ChromeService>();
+        if (string.IsNullOrWhiteSpace(chrome.ChromeExe))
+        {
+            _logger.LogCritical("Google Chrome executable was not found.");
+            NativeMessageBox.ShowError(
+                AppConfig.AppName,
+                "Google Chrome was not found on this computer.\n\nInstall Google Chrome and start the application again.\nDownload: https://www.google.com/chrome/");
+            return false;
+        }
+
+        return true;
+    }
+
+    private void StartRuntimeServices(MainWindow window)
+    {
+        StartPipeServer(window);
+        StartApiServer();
+        StartHotkeyListener(window);
+        this.UnhandledException += (_, _) => ShutdownServices();
+    }
+
+    private bool AcquireSingleInstanceOrNotifyExisting()
+    {
+        try
+        {
+            var acquired = _singleInstanceService!.AcquireMutex(AppConfig.MutexName);
+            if (acquired)
+            {
+                return true;
+            }
+
+            _ = _singleInstanceService.SendShowSignal(AppConfig.PipeName);
+            return false;
+        }
+        catch (MutexAcquireException ex)
+        {
+            _logger.LogCritical(ex, "Single-instance initialization failed.");
+            NativeMessageBox.ShowError(
+                AppConfig.AppName,
+                $"Failed to initialize single-instance mode.{Environment.NewLine}{Environment.NewLine}{ex.Message}");
+            return false;
+        }
+    }
+
+    private void StartPipeServer(MainWindow window)
+    {
+        _ = _singleInstanceService!.StartPipeServerAsync(
+            onShowSignal: () => window.DispatcherQueue.TryEnqueue(window.ToggleFromSignal),
+            pipeName: AppConfig.PipeName);
+    }
+
+    private void StartHotkeyListener(MainWindow window)
+    {
+        _hotkeyService = Services.GetRequiredService<GlobalHotkeyService>();
+        var started = _hotkeyService.StartShowHotkeyListener(
+            onShowRequested: () => window.DispatcherQueue.TryEnqueue(window.ToggleFromSignal));
+        if (!started)
+        {
+            _logger.LogWarning("Global hotkey Alt+4 is unavailable.");
+            NativeMessageBox.ShowWarning(
+                AppConfig.AppName,
+                "Global hotkey Alt+4 could not be registered.\nIt may already be in use by another application.");
+        }
+    }
+
+    private void StartApiServer()
+    {
+        var tokenService = Services.GetRequiredService<CredentialTokenService>();
+        var token = tokenService.LoadOrCreateApiToken(
+            appDataDir: AppConfig.AppDataDir,
+            tokenFilePath: AppConfig.TokenFile,
+            targetName: AppConfig.TokenCredName,
+            appName: AppConfig.AppName);
+
+        if (tokenService.ReadToken(AppConfig.TokenCredName) is null)
+        {
+            _logger.LogWarning(
+                "Credential Manager token is not persisted. API token may rotate every startup.");
+            NativeMessageBox.ShowWarning(
+                AppConfig.AppName,
+                "Windows Credential Manager is unavailable.\n\nThe API token will be regenerated on every restart, which will break existing n8n integrations.\n\nMake sure the application is not running as a system service.");
+        }
+
+        var apiService = Services.GetRequiredService<ProfilesApiService>();
+        var serverLogger = Services.GetRequiredService<ILogger<LocalHttpServer>>();
+        _httpServer = new LocalHttpServer(apiService, token, serverLogger, AppConfig.HttpAllowedOrigins);
+        var started = _httpServer.Start(AppConfig.HttpPort);
+        if (!started)
+        {
+            _logger.LogWarning(
+                "Failed to start HTTP integration on port {Port}.",
+                AppConfig.HttpPort);
+            NativeMessageBox.ShowWarning(
+                AppConfig.AppName,
+                $"Failed to start the n8n HTTP integration on port {AppConfig.HttpPort}.\nCheck whether the port is already in use by another application.\nThe token is stored in Windows Credential Manager: {AppConfig.TokenCredName}");
+            return;
+        }
+
+        _logger.LogInformation(
+            "n8n integration endpoint: http://127.0.0.1:{Port}, token storage: Windows Credential Manager ({CredName})",
+            _httpServer.Port ?? AppConfig.HttpPort,
+            AppConfig.TokenCredName);
+    }
+
+    private void ShutdownServices()
+    {
+        if (_shutdownDone)
+        {
+            return;
+        }
+
+        _shutdownDone = true;
+
+        try
+        {
+            _mainWindow?.SaveWindowGeometry();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Failed to save window geometry during shutdown.");
+        }
+
+        try
+        {
+            _httpServer?.Stop();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "HTTP server stop failed.");
+        }
+
+        try
+        {
+            _hotkeyService?.Stop();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Hotkey listener stop failed.");
+        }
+
+        try
+        {
+            _singleInstanceService?.RequestPipeStop(AppConfig.PipeName);
+            _singleInstanceService?.StopPipeServerAsync(TimeSpan.FromSeconds(1)).GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Pipe server stop failed.");
+        }
+
+        try
+        {
+            _hotkeyService?.Dispose();
+            _singleInstanceService?.Dispose();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Runtime service dispose failed.");
+        }
+    }
+
+    public void RequestShutdown()
+    {
+        ShutdownServices();
+        Exit();
+    }
+
+    private void HandleUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
+    {
+        _ = sender;
+        _logger.LogCritical(e.Exception, "Unhandled application exception.");
+        e.Handled = true;
+        NativeMessageBox.ShowError("Application Error", e.Exception.Message);
+        ShutdownServices();
+        Exit();
+    }
+}

@@ -1,0 +1,569 @@
+using AiteProfiles.Runtime;
+using AiteProfiles.Core.Configuration;
+using AiteProfiles.Core.Win32;
+using AiteProfiles.Views.Pages;
+using Microsoft.Extensions.Logging;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
+using Windows.Storage;
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using WinRT.Interop;
+
+namespace AiteProfiles;
+
+public sealed partial class MainWindow : Window
+{
+    // Width derived from current MainPage content geometry (columns + paddings + list border + scrollbar reserve).
+    private const int ContentWindowWidth = 576;
+    private const int MinimumWindowHeight = 420;
+    private const int PopupBottomMargin = 10;
+    private const int PopupHiddenOffset = 24;
+    private const int PopupAnimationDurationMs = 180;
+    private const int PopupAnimationFrameMs = 8;
+    private const int GwlExStyle = -20;
+    private const uint MonitorDefaultToNearest = 0x00000002;
+    private const uint WsExToolWindow = 0x00000080;
+    private const uint WsExAppWindow = 0x00040000;
+    private const uint SwpNoSize = 0x0001;
+    private const uint SwpNoMove = 0x0002;
+    private const uint SwpNoZOrder = 0x0004;
+    private const uint SwpNoActivate = 0x0010;
+    private const uint SwpFrameChanged = 0x0020;
+    private readonly TrayIconService _trayIconService;
+    private readonly ILogger<MainWindow> _logger;
+    private AppWindow? _appWindow;
+    private bool _closeToTray = true;
+    private bool _isShuttingDown;
+    private bool _trayPopupActive;
+    private DateTimeOffset _lastSignalToggleAt = DateTimeOffset.MinValue;
+    private static readonly TimeSpan SignalToggleDebounce = TimeSpan.FromMilliseconds(200);
+    private const string WindowGeometryKeyPrefix = "window/geometry";
+    private int _showAnimationToken;
+
+    public MainWindow(TrayIconService trayIconService, ILogger<MainWindow> logger)
+    {
+        _trayIconService = trayIconService;
+        _logger = logger;
+
+        this.InitializeComponent();
+        this.Title = $"{AppConfig.AppName} {AppConfig.AppVersion}";
+        TryEnableSystemBackdrop();
+
+        this.Activated += HandleWindowActivated;
+        this.Closed += HandleWindowClosed;
+        this.VisibilityChanged += HandleVisibilityChanged;
+
+        ConfigureWindowBehavior();
+        ConfigureTrayBindings();
+        RestoreWindowGeometry();
+    }
+
+    public void ShowWindow()
+    {
+        if (_isShuttingDown)
+        {
+            return;
+        }
+
+        PositionPopup(preShowHidden: true);
+        _appWindow?.Show();
+        SetTrayPopupActive(_closeToTray);
+        this.Activate();
+        WindowActivationService.BringToFront(this);
+        _ = AnimatePopupInAsync();
+    }
+
+    public void HideWindow()
+    {
+        if (_isShuttingDown)
+        {
+            return;
+        }
+
+        SetTrayPopupActive(false);
+        _appWindow?.Hide();
+    }
+
+    public void ToggleWindow()
+    {
+        if (_isShuttingDown)
+        {
+            return;
+        }
+
+        if (_appWindow?.IsVisible == true)
+        {
+            HideWindow();
+        }
+        else
+        {
+            ShowWindow();
+        }
+    }
+
+    public void ToggleFromSignal()
+    {
+        if (_isShuttingDown)
+        {
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        if ((now - _lastSignalToggleAt) < SignalToggleDebounce)
+        {
+            return;
+        }
+
+        _lastSignalToggleAt = now;
+        ToggleWindow();
+    }
+
+    public void QuitApplication()
+    {
+        _isShuttingDown = true;
+        _closeToTray = false;
+        _trayIconService.Hide();
+        if (Microsoft.UI.Xaml.Application.Current is App app)
+        {
+            app.RequestShutdown();
+            return;
+        }
+
+        _trayIconService.Dispose();
+        this.Close();
+    }
+
+    private void ConfigureWindowBehavior()
+    {
+        var hwnd = WindowNative.GetWindowHandle(this);
+        ConfigureTrayOnlyWindowStyles(hwnd);
+        var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(hwnd);
+        _appWindow = AppWindow.GetFromWindowId(windowId);
+        if (_appWindow is not null)
+        {
+            _appWindow.Closing += HandleAppWindowClosing;
+            if (_appWindow.Presenter is OverlappedPresenter presenter)
+            {
+                presenter.SetBorderAndTitleBar(false, false);
+                presenter.IsResizable = false;
+                presenter.IsMaximizable = false;
+            }
+
+            _appWindow.TitleBar.ExtendsContentIntoTitleBar = true;
+            _appWindow.TitleBar.ButtonBackgroundColor = Windows.UI.Color.FromArgb(0, 0, 0, 0);
+            _appWindow.TitleBar.ButtonInactiveBackgroundColor = Windows.UI.Color.FromArgb(0, 0, 0, 0);
+        }
+
+        this.ExtendsContentIntoTitleBar = true;
+        ApplyContentSizedWidth();
+        PositionPopup(preShowHidden: false);
+    }
+
+    private void TryEnableSystemBackdrop()
+    {
+        try
+        {
+            // Uniform panel color requested: disable translucent system backdrop.
+            this.SystemBackdrop = null;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "System backdrop is unavailable; fallback to custom overlay background.");
+        }
+    }
+
+    private void ConfigureTrayOnlyWindowStyles(nint hwnd)
+    {
+        if (hwnd == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var exStyle = GetWindowExStyle(hwnd);
+            var updated = (exStyle | WsExToolWindow) & ~WsExAppWindow;
+            if (updated == exStyle)
+            {
+                return;
+            }
+
+            SetWindowExStyle(hwnd, updated);
+            _ = SetWindowPos(
+                hwnd,
+                0,
+                0,
+                0,
+                0,
+                0,
+                SwpNoMove | SwpNoSize | SwpNoZOrder | SwpNoActivate | SwpFrameChanged);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to configure tray-only window styles.");
+        }
+    }
+
+    private void ConfigureTrayBindings()
+    {
+        var tooltip = $"{AppConfig.AppName} {AppConfig.AppVersion}";
+        var trayPath = ResolveTrayIconPath();
+        var hwnd = WindowNative.GetWindowHandle(this);
+        var trayCreated = _trayIconService.CreateAndShow(
+            ownerHwnd: hwnd,
+            trayIconPath: trayPath,
+            tooltip: tooltip,
+            onOpenOrShow: ToggleWindow,
+            onHide: HideWindow,
+            onQuit: QuitApplication,
+            aboutUrl: AppConfig.AppAboutUrl);
+        if (!trayCreated)
+        {
+            _closeToTray = false;
+            _logger.LogWarning("System tray is unavailable; running without tray integration. trayPath={TrayPath}", trayPath);
+            NativeMessageBox.ShowWarning(
+                AppConfig.AppName,
+                $"System tray icon is unavailable.\n\nChecked icon paths:\n{trayPath}\n{AppConfig.ResolveResourcePath("tray.ico")}\n\nThe app will continue without tray integration.");
+        }
+    }
+
+    private static string ResolveTrayIconPath()
+    {
+        var rootCandidate = AppConfig.ResolveResourcePath("tray.ico");
+        if (File.Exists(rootCandidate))
+        {
+            return rootCandidate;
+        }
+
+        var imgCandidate = Path.Combine(AppConfig.ImgDir, "tray.ico");
+        if (File.Exists(imgCandidate))
+        {
+            return imgCandidate;
+        }
+
+        // Return root candidate so diagnostics show the primary expected location.
+        return rootCandidate;
+    }
+
+    private void HandleAppWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
+    {
+        _ = sender;
+        if (_isShuttingDown || !_closeToTray)
+        {
+            return;
+        }
+
+        args.Cancel = true;
+        SetTrayPopupActive(false);
+        HideWindow();
+    }
+
+    private void HandleWindowActivated(object sender, WindowActivatedEventArgs args)
+    {
+        _ = sender;
+        if (_isShuttingDown)
+        {
+            return;
+        }
+
+        if (args.WindowActivationState == WindowActivationState.Deactivated &&
+            _closeToTray &&
+            _appWindow?.IsVisible == true)
+        {
+            HideWindow();
+            return;
+        }
+
+        _trayIconService.Show();
+    }
+
+    private void HandleVisibilityChanged(object sender, WindowVisibilityChangedEventArgs args)
+    {
+        _ = sender;
+        _ = args;
+        if (_isShuttingDown)
+        {
+            return;
+        }
+
+        // Keep tray icon visible regardless of window visibility.
+        _trayIconService.Show();
+    }
+
+    private void HandleWindowClosed(object sender, WindowEventArgs args)
+    {
+        _ = sender;
+        _ = args;
+        _isShuttingDown = true;
+        SaveWindowGeometry();
+        SetTrayPopupActive(false);
+        _trayIconService.Hide();
+        _trayIconService.Dispose();
+
+        try
+        {
+            if (_appWindow is not null)
+            {
+                _appWindow.Closing -= HandleAppWindowClosing;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Failed to detach window closing handler.");
+        }
+    }
+
+    public void SaveWindowGeometry()
+    {
+        if (_appWindow is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var settings = ApplicationData.Current.LocalSettings;
+            settings.Values[$"{WindowGeometryKeyPrefix}/x"] = _appWindow.Position.X;
+            settings.Values[$"{WindowGeometryKeyPrefix}/y"] = _appWindow.Position.Y;
+            settings.Values[$"{WindowGeometryKeyPrefix}/w"] = _appWindow.Size.Width;
+            settings.Values[$"{WindowGeometryKeyPrefix}/h"] = _appWindow.Size.Height;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Failed to save window geometry.");
+        }
+    }
+
+    private void RestoreWindowGeometry()
+    {
+        if (_appWindow is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var settings = ApplicationData.Current.LocalSettings;
+            if (!settings.Values.TryGetValue($"{WindowGeometryKeyPrefix}/x", out var xObj) ||
+                !settings.Values.TryGetValue($"{WindowGeometryKeyPrefix}/y", out var yObj) ||
+                !settings.Values.TryGetValue($"{WindowGeometryKeyPrefix}/w", out var wObj) ||
+                !settings.Values.TryGetValue($"{WindowGeometryKeyPrefix}/h", out var hObj))
+            {
+                return;
+            }
+
+            if (xObj is int x && yObj is int y && hObj is int h && h > 200)
+            {
+                var targetHeight = Math.Max(h, MinimumWindowHeight);
+                _appWindow.Resize(new Windows.Graphics.SizeInt32(ContentWindowWidth, targetHeight));
+                _ = x;
+                _ = y;
+                PositionPopup(preShowHidden: false);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Failed to restore window geometry.");
+        }
+    }
+
+    private void ApplyContentSizedWidth()
+    {
+        if (_appWindow is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var height = Math.Max(_appWindow.Size.Height, MinimumWindowHeight);
+            _appWindow.Resize(new Windows.Graphics.SizeInt32(ContentWindowWidth, height));
+            PositionPopup(preShowHidden: false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Failed to apply content-sized window width.");
+        }
+    }
+
+    private void PositionPopup(bool preShowHidden)
+    {
+        if (_appWindow is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var work = GetMonitorWorkArea();
+            var width = _appWindow.Size.Width;
+            var height = _appWindow.Size.Height;
+            if (width <= 0 || height <= 0)
+            {
+                return;
+            }
+
+            var x = work.Left + Math.Max(0, (work.Right - work.Left - width) / 2);
+            var targetY = work.Bottom - height - PopupBottomMargin;
+            var y = preShowHidden ? work.Bottom + PopupHiddenOffset : targetY;
+            _appWindow.Move(new Windows.Graphics.PointInt32(x, y));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Failed to position popup window.");
+        }
+    }
+
+    private async Task AnimatePopupInAsync()
+    {
+        if (_appWindow is null)
+        {
+            return;
+        }
+
+        var token = ++_showAnimationToken;
+        try
+        {
+            var work = GetMonitorWorkArea();
+            var width = _appWindow.Size.Width;
+            var height = _appWindow.Size.Height;
+            if (width <= 0 || height <= 0)
+            {
+                return;
+            }
+
+            var x = work.Left + Math.Max(0, (work.Right - work.Left - width) / 2);
+            var startY = work.Bottom + PopupHiddenOffset;
+            var targetY = work.Bottom - height - PopupBottomMargin;
+            if (startY <= targetY)
+            {
+                _appWindow.Move(new Windows.Graphics.PointInt32(x, targetY));
+                return;
+            }
+
+            var elapsed = 0;
+            while (elapsed < PopupAnimationDurationMs && token == _showAnimationToken && !_isShuttingDown)
+            {
+                var t = Math.Clamp((double)elapsed / PopupAnimationDurationMs, 0.0, 1.0);
+                var eased = 1.0 - Math.Pow(1.0 - t, 3.0);
+                var y = startY - (int)Math.Round((startY - targetY) * eased);
+                _appWindow.Move(new Windows.Graphics.PointInt32(x, y));
+                await Task.Delay(PopupAnimationFrameMs).ConfigureAwait(true);
+                elapsed += PopupAnimationFrameMs;
+            }
+
+            if (token == _showAnimationToken && !_isShuttingDown)
+            {
+                _appWindow.Move(new Windows.Graphics.PointInt32(x, targetY));
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Failed to animate popup window.");
+        }
+    }
+
+    private RectInt GetMonitorWorkArea()
+    {
+        var hwnd = WindowNative.GetWindowHandle(this);
+        var monitor = MonitorFromWindow(hwnd, MonitorDefaultToNearest);
+        var info = new MonitorInfoEx();
+        info.cbSize = Marshal.SizeOf<MonitorInfoEx>();
+        if (monitor != 0 && GetMonitorInfo(monitor, ref info))
+        {
+            return info.rcWork;
+        }
+
+        return new RectInt
+        {
+            Left = 0,
+            Top = 0,
+            Right = 1920,
+            Bottom = 1080,
+        };
+    }
+
+    private void SetTrayPopupActive(bool active)
+    {
+        _trayPopupActive = active;
+        if (_appWindow?.Presenter is OverlappedPresenter presenter)
+        {
+            presenter.IsAlwaysOnTop = _trayPopupActive;
+        }
+    }
+
+    private static uint GetWindowExStyle(nint hwnd)
+    {
+        if (nint.Size == 8)
+        {
+            return unchecked((uint)GetWindowLongPtr64(hwnd, GwlExStyle).ToInt64());
+        }
+
+        return unchecked((uint)GetWindowLong32(hwnd, GwlExStyle));
+    }
+
+    private static void SetWindowExStyle(nint hwnd, uint style)
+    {
+        if (nint.Size == 8)
+        {
+            _ = SetWindowLongPtr64(hwnd, GwlExStyle, (nint)(long)style);
+            return;
+        }
+
+        _ = SetWindowLong32(hwnd, GwlExStyle, unchecked((int)style));
+    }
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW", SetLastError = true)]
+    private static extern int GetWindowLong32(nint hWnd, int nIndex);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
+    private static extern nint GetWindowLongPtr64(nint hWnd, int nIndex);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongW", SetLastError = true)]
+    private static extern int SetWindowLong32(nint hWnd, int nIndex, int dwNewLong);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
+    private static extern nint SetWindowLongPtr64(nint hWnd, int nIndex, nint dwNewLong);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowPos(
+        nint hWnd,
+        nint hWndInsertAfter,
+        int x,
+        int y,
+        int cx,
+        int cy,
+        uint uFlags);
+
+    [DllImport("user32.dll")]
+    private static extern nint MonitorFromWindow(nint hwnd, uint dwFlags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetMonitorInfo(nint hMonitor, ref MonitorInfoEx lpmi);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RectInt
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct MonitorInfoEx
+    {
+        public int cbSize;
+        public RectInt rcMonitor;
+        public RectInt rcWork;
+        public uint dwFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string szDevice;
+    }
+}

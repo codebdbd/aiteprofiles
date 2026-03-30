@@ -1,0 +1,152 @@
+using AiteProfiles.Domain.Profiles;
+using AiteProfiles.Application.Workers;
+using Microsoft.Extensions.Logging;
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace AiteProfiles.Application.Refresh;
+
+public sealed class RefreshController : IDisposable
+{
+    private readonly ProfilesStore _store;
+    private readonly ILogger<RefreshController> _logger;
+    private readonly object _sync = new();
+    private readonly SynchronizationContext? _signalsContext;
+
+    private Task? _refreshTask;
+    private RefreshWorker? _refreshWorker;
+    private bool _refreshing;
+    private bool _disposed;
+
+    public RefreshController(ProfilesStore store, ILogger<RefreshController> logger)
+    {
+        _store = store;
+        _logger = logger;
+        _signalsContext = SynchronizationContext.Current;
+    }
+
+    public event Action<bool>? Refreshed;
+    public event Action<string>? Failed;
+    public event Action<bool>? BusyChanged;
+
+    public bool Start(bool initial = false)
+    {
+        ThrowIfDisposed();
+
+        lock (_sync)
+        {
+            if (_refreshing)
+            {
+                return false;
+            }
+
+            _refreshing = true;
+            EmitSignal(() => BusyChanged?.Invoke(true));
+
+            var worker = new RefreshWorker(_store, _logger, includeStats: !initial);
+            _refreshWorker = worker;
+            worker.Done += () => EmitSignal(() => Refreshed?.Invoke(initial));
+            worker.Fail += message => EmitSignal(() => Failed?.Invoke(message));
+
+            _refreshTask = Task.Run(() =>
+            {
+                try
+                {
+                    worker.Run();
+                }
+                finally
+                {
+                    Cleanup();
+                }
+            });
+            return true;
+        }
+    }
+
+    public bool IsRefreshing()
+    {
+        lock (_sync)
+        {
+            return _refreshing;
+        }
+    }
+
+    public async Task ShutdownAsync(int waitMs = 3000)
+    {
+        ThrowIfDisposed();
+
+        Task? task;
+        lock (_sync)
+        {
+            task = _refreshTask;
+        }
+
+        if (task is not null)
+        {
+            try
+            {
+                await Task.WhenAny(task, Task.Delay(waitMs)).ConfigureAwait(false);
+            }
+            catch
+            {
+                // best-effort parity with Python shutdown behavior
+            }
+        }
+
+        Cleanup();
+    }
+
+    private void Cleanup()
+    {
+        lock (_sync)
+        {
+            _refreshTask = null;
+            _refreshWorker = null;
+            _refreshing = false;
+        }
+
+        EmitSignal(() => BusyChanged?.Invoke(false));
+    }
+
+    private void EmitSignal(Action action)
+    {
+        var context = _signalsContext;
+        if (context is null || SynchronizationContext.Current == context)
+        {
+            action();
+            return;
+        }
+
+        context.Post(static state =>
+        {
+            if (state is Action callback)
+            {
+                callback();
+            }
+        }, action);
+    }
+
+    private void ThrowIfDisposed()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        try
+        {
+            ShutdownAsync().GetAwaiter().GetResult();
+        }
+        catch
+        {
+            // best-effort cleanup
+        }
+    }
+}
