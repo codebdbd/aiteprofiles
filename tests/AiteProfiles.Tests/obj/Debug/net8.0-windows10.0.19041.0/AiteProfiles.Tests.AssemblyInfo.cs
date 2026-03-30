@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("AiteProfiles.Tests")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+5b22abb68c771805d36718d0dc53b9e43ff541a9")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+316f2f32dfca4c36036e0423b2eeb54241624910")]
 [assembly: System.Reflection.AssemblyProductAttribute("AiteProfiles.Tests")]
 [assembly: System.Reflection.AssemblyTitleAttribute("AiteProfiles.Tests")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
