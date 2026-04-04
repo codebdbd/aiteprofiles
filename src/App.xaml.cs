@@ -7,6 +7,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace AiteProfiles;
 
@@ -43,14 +45,14 @@ public partial class App : Microsoft.UI.Xaml.Application
 
             _mainWindow = Services.GetRequiredService<MainWindow>();
             _mainWindow.ShowWindow();
-            StartRuntimeServices(_mainWindow);
+            _ = _mainWindow.DispatcherQueue.TryEnqueue(() => StartRuntimeServices(_mainWindow));
         }
         catch (Exception ex)
         {
             _logger.LogCritical(ex, "Startup failed.");
             NativeMessageBox.ShowError(
                 AppConfig.AppName,
-                $"Application startup failed.{Environment.NewLine}{Environment.NewLine}{ex.Message}");
+                $"Application startup failed.{Environment.NewLine}{Environment.NewLine}{BuildExceptionText(ex)}");
             Exit();
         }
     }
@@ -80,10 +82,35 @@ public partial class App : Microsoft.UI.Xaml.Application
 
     private void StartRuntimeServices(MainWindow window)
     {
+        _ = window.DispatcherQueue.TryEnqueue(window.EnsureTrayBindings);
         StartPipeServer(window);
-        StartApiServer();
-        StartHotkeyListener(window);
+        _ = Task.Run(StartApiServerSafe);
+        _ = Task.Run(() => StartHotkeyListenerSafe(window));
         this.UnhandledException += (_, _) => ShutdownServices();
+    }
+
+    private void StartApiServerSafe()
+    {
+        try
+        {
+            StartApiServer();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Deferred API server startup failed.");
+        }
+    }
+
+    private void StartHotkeyListenerSafe(MainWindow window)
+    {
+        try
+        {
+            StartHotkeyListener(window);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Deferred hotkey startup failed.");
+        }
     }
 
     private bool AcquireSingleInstanceOrNotifyExisting()
@@ -237,8 +264,23 @@ public partial class App : Microsoft.UI.Xaml.Application
         _ = sender;
         _logger.LogCritical(e.Exception, "Unhandled application exception.");
         e.Handled = true;
-        NativeMessageBox.ShowError("Application Error", e.Exception.Message);
+        NativeMessageBox.ShowError("Application Error", BuildExceptionText(e.Exception));
         ShutdownServices();
         Exit();
+    }
+
+    private static string BuildExceptionText(Exception ex)
+    {
+        var lines = new List<string>();
+        var current = ex;
+        var depth = 0;
+        while (current is not null && depth < 6)
+        {
+            lines.Add($"[{depth}] {current.GetType().Name}: {current.Message}");
+            current = current.InnerException;
+            depth++;
+        }
+
+        return string.Join(Environment.NewLine, lines);
     }
 }

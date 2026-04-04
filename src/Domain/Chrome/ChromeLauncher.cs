@@ -66,9 +66,15 @@ public sealed class ChromeLauncher
             throw new FileNotFoundException($"Directory not found: '{path}'.");
         }
 
+        var fullPath = Path.GetFullPath(path);
+        if (fullPath.Contains("..") || fullPath.Contains("~"))
+        {
+            throw new ArgumentException($"Invalid path: {path}");
+        }
+
         try
         {
-            _processRunner.StartShell(path);
+            _processRunner.StartShell(fullPath);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
@@ -79,7 +85,59 @@ public sealed class ChromeLauncher
     public void OpenUrlInProfile(string? chromeExe, string folder, string url)
     {
         EnsureChromeExecutable(chromeExe);
-        StartChrome(chromeExe!, $"--profile-directory={folder}", "--start-maximized", url);
+        if (IsValidUrl(url))
+        {
+            StartChrome(chromeExe!, $"--profile-directory={folder}", "--start-maximized", url);
+        }
+        else
+        {
+            StartChrome(chromeExe!, $"--profile-directory={folder}", "--start-maximized");
+        }
+    }
+
+    public void OpenUrlsInProfile(string? chromeExe, string folder, IReadOnlyList<string> urls)
+    {
+        EnsureChromeExecutable(chromeExe);
+        if (urls.Count == 0)
+        {
+            return;
+        }
+
+        var args = new List<string>
+        {
+            $"--profile-directory={folder}",
+            "--start-maximized",
+        };
+
+        foreach (var url in urls)
+        {
+            if (IsValidUrl(url))
+            {
+                args.Add(url);
+            }
+        }
+
+        if (args.Count <= 2)
+        {
+            return;
+        }
+
+        StartChrome(chromeExe!, [.. args]);
+    }
+
+    private static bool IsValidUrl(string url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return false;
+        if (url.StartsWith("-")) return false;
+        try
+        {
+            var uri = new Uri(url);
+            return uri.Scheme is "http" or "https";
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private void StartChrome(string chromeExe, params string[] arguments)
@@ -118,7 +176,14 @@ public sealed class ProcessRunner : IProcessRunner
             processStartInfo.ArgumentList.Add(argument);
         }
 
-        _ = Process.Start(processStartInfo);
+        try
+        {
+            _ = Process.Start(processStartInfo);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Process start failed: {ex.GetType().Name}");
+        }
     }
 
     public void StartShell(string targetPath)
@@ -129,6 +194,13 @@ public sealed class ProcessRunner : IProcessRunner
             UseShellExecute = true,
         };
 
-        _ = Process.Start(processStartInfo);
+        try
+        {
+            _ = Process.Start(processStartInfo);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Shell process start failed: {ex.GetType().Name}");
+        }
     }
 }

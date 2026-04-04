@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
+using Microsoft.UI.Xaml.Media;
+using Windows.UI;
 
 namespace AiteProfiles.ViewModels;
 
@@ -16,6 +18,8 @@ public sealed class ProfileListItemViewModel : ViewModelBase
         long lastTs,
         string path,
         bool isFavorite,
+        bool isFarm,
+        string tagsText,
         int passwords,
         int bookmarks,
         double diskMb,
@@ -27,6 +31,8 @@ public sealed class ProfileListItemViewModel : ViewModelBase
         LastTs = lastTs;
         Path = path;
         _isFavorite = isFavorite;
+        _isFarm = isFarm;
+        _tagsText = tagsText ?? string.Empty;
         Passwords = passwords;
         Bookmarks = bookmarks;
         DiskMb = diskMb;
@@ -60,6 +66,24 @@ public sealed class ProfileListItemViewModel : ViewModelBase
     }
 
     private bool _isFavorite;
+    private bool _isFarm;
+    private string _tagsText;
+    private bool _isSelected;
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (SetProperty(ref _isSelected, value))
+            {
+                OnPropertyChanged(nameof(SelectionBoxBackground));
+                OnPropertyChanged(nameof(SelectionBoxBorderBrush));
+                OnPropertyChanged(nameof(SelectionGlyphOpacity));
+            }
+        }
+    }
+
     public bool IsFavorite
     {
         get => _isFavorite;
@@ -68,6 +92,31 @@ public sealed class ProfileListItemViewModel : ViewModelBase
             if (SetProperty(ref _isFavorite, value))
             {
                 OnPropertyChanged(nameof(FavoriteGlyph));
+                OnPropertyChanged(nameof(FavoriteButtonBackground));
+            }
+        }
+    }
+
+    public bool IsFarm
+    {
+        get => _isFarm;
+        set
+        {
+            if (SetProperty(ref _isFarm, value))
+            {
+                OnPropertyChanged(nameof(FarmButtonBackground));
+            }
+        }
+    }
+
+    public string TagsText
+    {
+        get => _tagsText;
+        set
+        {
+            if (SetProperty(ref _tagsText, value ?? string.Empty))
+            {
+                OnPropertyChanged(nameof(TagsDisplay));
             }
         }
     }
@@ -125,6 +174,31 @@ public sealed class ProfileListItemViewModel : ViewModelBase
 
     public string LastLaunchLine => FormatTimestamp(LastTs);
 
+    public string LastLaunchDate => FormatTimestampPart(LastTs, "dd.MM.yyyy");
+
+    public string LastLaunchTime => FormatTimestampPart(LastTs, "HH:mm:ss");
+
+    public string EmailLocal
+    {
+        get
+        {
+            var email = (Email ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(email))
+            {
+                return string.Empty;
+            }
+
+            var at = email.IndexOf('@', StringComparison.Ordinal);
+            var local = at > 0 ? email[..at] : email;
+            if (string.IsNullOrWhiteSpace(local))
+            {
+                return string.Empty;
+            }
+
+            return char.ToUpperInvariant(local[0]) + local[1..];
+        }
+    }
+
     public string EmailLine
     {
         get
@@ -163,9 +237,55 @@ public sealed class ProfileListItemViewModel : ViewModelBase
         }
     }
 
+    public string ActivityLine
+    {
+        get
+        {
+            var passwords = Passwords >= 0 ? Passwords.ToString() : "-";
+            var bookmarks = Bookmarks >= 0 ? Bookmarks.ToString() : "-";
+            var disk = DiskMb >= 0 ? FormatSize(DiskMb) : "-";
+            return $"{passwords} passwords · {bookmarks} bookmarks · {disk}";
+        }
+    }
+
+    public string ProfileTooltip
+    {
+        get
+        {
+            var lines = new List<string>();
+
+            if (!string.IsNullOrWhiteSpace(Folder))
+            {
+                lines.Add(Folder.Trim());
+            }
+
+            if (!string.IsNullOrWhiteSpace(Name))
+            {
+                lines.Add(Name.Trim());
+            }
+
+            if (!string.IsNullOrWhiteSpace(Email))
+            {
+                lines.Add(Email.Trim());
+            }
+
+            return string.Join(Environment.NewLine, lines);
+        }
+    }
+
     public string PasswordsDisplay => Passwords >= 0 ? Passwords.ToString() : "-";
     public string BookmarksDisplay => Bookmarks >= 0 ? Bookmarks.ToString() : "-";
     public string DiskDisplay => DiskMb >= 0 ? FormatSize(DiskMb) : "-";
+    public string TagsDisplay => NormalizeTags(TagsText);
+    public SolidColorBrush FavoriteButtonBackground => CreateToggleBrush(IsFavorite);
+    public SolidColorBrush FarmButtonBackground => CreateToggleBrush(IsFarm);
+    public SolidColorBrush SelectionBoxBackground => IsSelected
+        ? new SolidColorBrush(Color.FromArgb(0xFF, 0x4C, 0xC2, 0xFF))
+        : new SolidColorBrush(Color.FromArgb(0x00, 0x00, 0x00, 0x00));
+    public SolidColorBrush SelectionBoxBorderBrush => IsSelected
+        ? new SolidColorBrush(Color.FromArgb(0xFF, 0x4C, 0xC2, 0xFF))
+        : new SolidColorBrush(Color.FromArgb(0xFF, 0xA0, 0xA0, 0xA0));
+    public double SelectionGlyphOpacity => IsSelected ? 1.0 : 0.0;
 
     public string SortNameKey => (Name ?? string.Empty).Trim().ToLowerInvariant();
     public string SortFolderKey => (Folder ?? string.Empty).Trim().ToLowerInvariant();
@@ -182,6 +302,24 @@ public sealed class ProfileListItemViewModel : ViewModelBase
         {
             var normalized = NormalizeUnixTimestamp(ts);
             return DateTimeOffset.FromUnixTimeSeconds(normalized).ToLocalTime().ToString("dd.MM.yy | HH:mm:ss");
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }
+
+    private static string FormatTimestampPart(long ts, string format)
+    {
+        if (ts <= 0)
+        {
+            return string.Empty;
+        }
+
+        try
+        {
+            var normalized = NormalizeUnixTimestamp(ts);
+            return DateTimeOffset.FromUnixTimeSeconds(normalized).ToLocalTime().ToString(format);
         }
         catch
         {
@@ -221,5 +359,25 @@ public sealed class ProfileListItemViewModel : ViewModelBase
         {
             return string.Empty;
         }
+    }
+
+    private static string NormalizeTags(string tagsText)
+    {
+        if (string.IsNullOrWhiteSpace(tagsText))
+        {
+            return string.Empty;
+        }
+
+        var tags = tagsText
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(static value => !string.IsNullOrWhiteSpace(value));
+        return string.Join(", ", tags);
+    }
+
+    private static SolidColorBrush CreateToggleBrush(bool isActive)
+    {
+        return new SolidColorBrush(isActive
+            ? Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF)
+            : Color.FromArgb(0x00, 0x00, 0x00, 0x00));
     }
 }

@@ -118,7 +118,7 @@ public sealed class CredentialTokenService
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Cannot read legacy api_token.txt");
+            System.Diagnostics.Debug.WriteLine($"Token file read failed: {ex.GetType().Name}");
         }
 
         return null;

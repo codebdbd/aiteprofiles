@@ -8,6 +8,8 @@ public sealed record Profile
     public required long LastTs { get; init; }
     public required string Path { get; init; }
     public bool IsFavorite { get; init; }
+    public bool IsFarm { get; init; }
+    public string TagsText { get; init; } = string.Empty;
     public int Passwords { get; init; } = -1;
     public int Bookmarks { get; init; } = -1;
     public double DiskMb { get; init; } = -1.0;

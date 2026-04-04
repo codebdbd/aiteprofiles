@@ -42,7 +42,10 @@ public sealed class RefreshController : IDisposable
             }
 
             _refreshing = true;
-            EmitSignal(() => BusyChanged?.Invoke(true));
+            if (!initial)
+            {
+                EmitSignal(() => BusyChanged?.Invoke(true));
+            }
 
             var worker = new RefreshWorker(_store, _logger, includeStats: !initial);
             _refreshWorker = worker;
@@ -57,7 +60,7 @@ public sealed class RefreshController : IDisposable
                 }
                 finally
                 {
-                    Cleanup();
+                    Cleanup(emitBusyChanged: !initial);
                 }
             });
             return true;
@@ -97,7 +100,7 @@ public sealed class RefreshController : IDisposable
         Cleanup();
     }
 
-    private void Cleanup()
+    private void Cleanup(bool emitBusyChanged = true)
     {
         lock (_sync)
         {
@@ -106,7 +109,10 @@ public sealed class RefreshController : IDisposable
             _refreshing = false;
         }
 
-        EmitSignal(() => BusyChanged?.Invoke(false));
+        if (emitBusyChanged)
+        {
+            EmitSignal(() => BusyChanged?.Invoke(false));
+        }
     }
 
     private void EmitSignal(Action action)

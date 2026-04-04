@@ -91,9 +91,9 @@ public sealed class LocalHttpServer
             listener.Stop();
             listener.Close();
         }
-        catch
+        catch (Exception ex)
         {
-            // best effort shutdown
+            System.Diagnostics.Debug.WriteLine($"Listener stop failed: {ex.GetType().Name}");
         }
 
         if (task is not null)
@@ -103,9 +103,9 @@ public sealed class LocalHttpServer
             {
                 task.Wait(waitFor);
             }
-            catch
+            catch (Exception ex)
             {
-                // best effort shutdown
+                System.Diagnostics.Debug.WriteLine($"Task wait failed: {ex.GetType().Name}");
             }
         }
     }
@@ -139,6 +139,13 @@ public sealed class LocalHttpServer
             var request = context.Request;
             var response = context.Response;
 
+            var remoteIp = request.RemoteEndPoint?.Address.ToString();
+            if (remoteIp is not ("127.0.0.1" or "::1"))
+            {
+                WriteJson(response, request, (int)HttpStatusCode.Forbidden, ApiResult.Error("Forbidden"));
+                return;
+            }
+
             if (HttpMethods.Options.Equals(request.HttpMethod, StringComparison.OrdinalIgnoreCase))
             {
                 WriteOptionsResponse(request, response);
@@ -164,11 +171,11 @@ public sealed class LocalHttpServer
             _logger.LogError(ex, "Unhandled HTTP handler exception");
             try
             {
-                WriteJson(context.Response, context.Request, (int)HttpStatusCode.InternalServerError, ApiResult.Error(ex.Message));
+                WriteJson(context.Response, context.Request, (int)HttpStatusCode.InternalServerError, ApiResult.Error("Internal error"));
             }
-            catch
+            catch (Exception writeEx)
             {
-                // ignore response write failures
+                System.Diagnostics.Debug.WriteLine($"Response write failed: {writeEx.GetType().Name}");
             }
         }
         finally
@@ -177,9 +184,9 @@ public sealed class LocalHttpServer
             {
                 context.Response.OutputStream.Close();
             }
-            catch
+            catch (Exception closeEx)
             {
-                // ignore close failures
+                System.Diagnostics.Debug.WriteLine($"Stream close failed: {closeEx.GetType().Name}");
             }
         }
     }
@@ -188,6 +195,11 @@ public sealed class LocalHttpServer
     {
         if (request.Url?.AbsolutePath == "/health")
         {
+            if (!CheckToken(request))
+            {
+                WriteJson(response, request, (int)HttpStatusCode.Unauthorized, ApiResult.Error("Unauthorized"));
+                return;
+            }
             WriteJson(response, request, (int)HttpStatusCode.OK, new Dictionary<string, object?> { ["status"] = "ok" });
             return;
         }
@@ -204,9 +216,9 @@ public sealed class LocalHttpServer
             {
                 WriteJson(response, request, (int)HttpStatusCode.OK, _apiService.GetProfilesList());
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                WriteJson(response, request, (int)HttpStatusCode.InternalServerError, ApiResult.Error(ex.Message));
+                WriteJson(response, request, (int)HttpStatusCode.InternalServerError, ApiResult.Error("Internal error"));
             }
 
             return;
@@ -241,7 +253,7 @@ public sealed class LocalHttpServer
             }
             else
             {
-                WriteJson(response, request, (int)HttpStatusCode.BadRequest, ApiResult.Error(ex.Message));
+                WriteJson(response, request, (int)HttpStatusCode.BadRequest, ApiResult.Error("Internal error"));
             }
             return;
         }
@@ -269,9 +281,9 @@ public sealed class LocalHttpServer
                 return;
             }
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            WriteJson(response, request, (int)HttpStatusCode.InternalServerError, ApiResult.Error(ex.Message));
+            WriteJson(response, request, (int)HttpStatusCode.InternalServerError, ApiResult.Error("Internal error"));
             return;
         }
 

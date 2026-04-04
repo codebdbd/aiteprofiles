@@ -20,6 +20,9 @@ public static class ServiceRegistry
         services.AddLogging(builder => builder.AddDebug());
 
         services.AddSingleton<IMessageService, MessageService>();
+        services.AddSingleton<SnippetService>();
+        services.AddSingleton<QuickLinkSelectionService>();
+        services.AddSingleton<RotationStateService>();
 
         services.AddSingleton<IProfileScanner, ChromeProfileScanner>();
         services.AddSingleton<ChromeLauncher>();
@@ -39,6 +42,7 @@ public static class ServiceRegistry
         services.AddSingleton<RefreshController>();
         services.AddSingleton<TrayIconService>();
         services.AddSingleton<MainViewModel>();
+        services.AddSingleton<TerminalViewModel>();
         services.AddSingleton<MainWindow>();
 
         return services.BuildServiceProvider();

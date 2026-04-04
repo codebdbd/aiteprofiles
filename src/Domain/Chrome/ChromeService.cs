@@ -31,6 +31,11 @@ public sealed class ChromeService : IBrowserLaunchActions
         _launcher.OpenProfileInChrome(ChromeExe, folder);
     }
 
+    public void OpenUrlsInProfile(string folder, IReadOnlyList<string> urls)
+    {
+        _launcher.OpenUrlsInProfile(ChromeExe, folder, urls);
+    }
+
     public void OpenProfileInIncognito(string folder)
     {
         _launcher.OpenProfileInIncognito(ChromeExe, folder);

@@ -1,7 +1,9 @@
 using AiteProfiles.Application.Refresh;
 using AiteProfiles.Application.Workers;
 using AiteProfiles.Domain.Chrome.Contracts;
+using AiteProfiles.Models;
 using AiteProfiles.Domain.Profiles;
+using AiteProfiles.Services;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Dispatching;
@@ -21,8 +23,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly ProfilesStore _store;
     private readonly IBrowserLaunchActions _chrome;
     private readonly RefreshController _refreshController;
+    private readonly QuickLinkSelectionService _quickLinkSelectionService;
+    private readonly RotationStateService _rotationStateService;
     private readonly ILogger<MainViewModel> _logger;
-    private readonly DispatcherQueue _dispatcherQueue;
+    private readonly DispatcherQueue? _dispatcherQueue;
     private readonly object _favoritePersistSync = new();
 
     private readonly List<ProfileListItemViewModel> _allProfiles = [];
@@ -35,8 +39,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private bool _favoriteTarget = true;
     private string _searchText = string.Empty;
     private string _statusText = string.Empty;
+    private bool _rotationEnabled;
     private bool _isBusy;
-    private int _lastSortColumn = 1;
+    private ProfileCategoryTab _activeCategory = ProfileCategoryTab.All;
+    private int _lastSortColumn = 4;
     private bool _lastSortAscending = true;
     private CancellationTokenSource? _searchDebounceCts;
 
@@ -44,13 +50,18 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         ProfilesStore store,
         IBrowserLaunchActions chrome,
         RefreshController refreshController,
+        QuickLinkSelectionService quickLinkSelectionService,
+        RotationStateService rotationStateService,
         ILogger<MainViewModel> logger)
     {
         _store = store;
         _chrome = chrome;
         _refreshController = refreshController;
+        _quickLinkSelectionService = quickLinkSelectionService;
+        _rotationStateService = rotationStateService;
         _logger = logger;
-        _dispatcherQueue = DispatcherQueue.GetForCurrentThread() ?? throw new InvalidOperationException("DispatcherQueue is unavailable.");
+        _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
+        _rotationEnabled = _rotationStateService.GetEnabled();
 
         Title = "Chrome Profiles";
         SearchPlaceholder = "Search by profile, name, or email...";
@@ -74,6 +85,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public event Action? HideWindowRequested;
     public event Action? InitialLoadCompleted;
     public event Action? FocusTableRequested;
+    public event Action<string>? QuickLinkPostLaunchInputRequested;
 
     public string SearchText
     {
@@ -93,6 +105,19 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         private set => SetProperty(ref _statusText, value);
     }
 
+    public bool RotationEnabled
+    {
+        get => _rotationEnabled;
+        set
+        {
+            if (SetProperty(ref _rotationEnabled, value))
+            {
+                _rotationStateService.SetEnabled(value);
+                StartLaunchCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
     public bool IsBusy
     {
         get => _isBusy;
@@ -109,8 +134,20 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public bool CanCopyEmail => !IsBusy && !string.IsNullOrWhiteSpace(GetCurrentProfile()?.Email);
     public bool CanOpenMultiActions => !IsBusy && _selectedProfiles.Count > 1;
     public bool CanToggleFavorite => !IsBusy && _selectedProfiles.Count > 0;
+    public string SelectedProfileFolder => GetCurrentProfile()?.Folder ?? string.Empty;
 
     public string FavoriteMenuText => _favoriteTarget ? "Add to Favorites" : "Remove from Favorites";
+    public ProfileCategoryTab ActiveCategory
+    {
+        get => _activeCategory;
+        private set
+        {
+            if (SetProperty(ref _activeCategory, value))
+            {
+                ApplyFilterAndSort();
+            }
+        }
+    }
 
     public void RequestInitialRefresh()
     {
@@ -124,10 +161,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             _initialLoadDone = true;
             InitialLoadCompleted?.Invoke();
         }
-
-        // Python parity: run a lightweight startup refresh to update volatile fields
-        // (e.g. last launch timestamp) while keeping heavy stats deferred.
-        _ = StartRefreshAsync(initial: true);
     }
 
     public void ApplyFilterAndSort()
@@ -140,6 +173,13 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var query = (SearchText ?? string.Empty).Trim().ToLowerInvariant();
         IEnumerable<ProfileListItemViewModel> source = _allProfiles;
 
+        source = ActiveCategory switch
+        {
+            ProfileCategoryTab.Favorites => source.Where(static profile => profile.IsFavorite),
+            ProfileCategoryTab.Farm => source.Where(static profile => profile.IsFarm),
+            _ => source,
+        };
+
         if (!string.IsNullOrWhiteSpace(query))
         {
             source = source.Where(profile => profile.SearchKey.Contains(query, StringComparison.Ordinal));
@@ -148,9 +188,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         source = _lastSortColumn switch
         {
             2 => SortByTime(source),
-            3 => SortByProfile(source),
-            4 => SortByEmail(source),
-            _ => SortByName(source),
+            _ => SortByEmail(source),
         };
 
         var sorted = source.ToList();
@@ -160,7 +198,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     public void SetSortColumn(int column)
     {
-        if (column == 0)
+        if (column is not 2 and not 4)
         {
             return;
         }
@@ -186,8 +224,51 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(CanOpenMultiActions));
         OnPropertyChanged(nameof(CanCopyEmail));
         OnPropertyChanged(nameof(CanToggleFavorite));
+        OnPropertyChanged(nameof(SelectedProfileFolder));
         OnPropertyChanged(nameof(FavoriteMenuText));
+        StartLaunchCommand.NotifyCanExecuteChanged();
         NotifyCommandCanExecuteChanged();
+    }
+
+    public void SetActiveCategory(ProfileCategoryTab category)
+    {
+        ActiveCategory = category;
+    }
+
+    public CategorySelectionState GetSelectedCategoryState()
+    {
+        var profiles = GetProfilesForAction();
+        if (profiles.Count == 0)
+        {
+            return new CategorySelectionState(false, false);
+        }
+
+        return new CategorySelectionState(
+            profiles.All(static profile => profile.IsFavorite),
+            profiles.All(static profile => profile.IsFarm));
+    }
+
+    public void ApplyCategoriesToSelection(bool favorites, bool farm)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        var profiles = GetProfilesForAction();
+        if (profiles.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var profile in profiles)
+        {
+            SetFavorite(profile, favorites);
+            SetFarm(profile, farm);
+        }
+
+        _store.PersistFarm();
+        ApplyFilterAndSort();
     }
 
     [RelayCommand(CanExecute = nameof(CanRefresh))]
@@ -197,6 +278,45 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     private bool CanRefresh() => !_disposed && !IsBusy;
+
+    [RelayCommand(CanExecute = nameof(CanStartLaunch))]
+    private void StartLaunch()
+    {
+        if (RotationEnabled)
+        {
+            var nextProfile = GetNextRotationProfile();
+            if (nextProfile is null)
+            {
+                return;
+            }
+
+            var launched = ExecuteOpenWithQuickLink(
+                [nextProfile],
+                errorTitle: "Failed to Open Profile",
+                defaultAction: static (chrome, folder) => chrome.OpenProfileInChrome(folder));
+            if (launched)
+            {
+                _rotationStateService.SetLastProfileKey(BuildKey(nextProfile.Folder, nextProfile.Path));
+            }
+
+            return;
+        }
+
+        _ = ExecuteOpenWithQuickLink(
+            GetProfilesForAction(),
+            errorTitle: "Failed to Open Profile",
+            defaultAction: static (chrome, folder) => chrome.OpenProfileInChrome(folder));
+    }
+
+    private bool CanStartLaunch()
+    {
+        if (_disposed || IsBusy)
+        {
+            return false;
+        }
+
+        return RotationEnabled ? FilteredProfiles.Count > 0 : GetProfilesForAction().Count > 0;
+    }
 
     [RelayCommand(CanExecute = nameof(CanHideWindow))]
     private void HideWindow()
@@ -214,7 +334,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [RelayCommand(CanExecute = nameof(CanOpenSingle))]
     private void OpenSelectedProfile()
     {
-        ExecuteForSelectedProfiles("Failed to Open Profile", static (chrome, folder, _, _) => chrome.OpenProfileInChrome(folder));
+        _ = ExecuteOpenWithQuickLink(
+            GetProfilesForAction(),
+            errorTitle: "Failed to Open Profile",
+            defaultAction: static (chrome, folder) => chrome.OpenProfileInChrome(folder));
     }
 
     [RelayCommand(CanExecute = nameof(CanOpenSingle))]
@@ -226,7 +349,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [RelayCommand(CanExecute = nameof(CanOpenSingle))]
     private void OpenSelectedProfiles()
     {
-        ExecuteForSelectedProfiles("Failed to Open Profiles", static (chrome, folder, _, _) => chrome.OpenProfileInChrome(folder));
+        _ = ExecuteOpenWithQuickLink(
+            GetProfilesForAction(),
+            errorTitle: "Failed to Open Profiles",
+            defaultAction: static (chrome, folder) => chrome.OpenProfileInChrome(folder));
     }
 
     [RelayCommand(CanExecute = nameof(CanOpenSingle))]
@@ -432,6 +558,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 profile.LastTs,
                 profile.Path,
                 profile.IsFavorite,
+                profile.IsFarm,
+                profile.TagsText,
                 profile.Passwords,
                 profile.Bookmarks,
                 profile.DiskMb,
@@ -453,6 +581,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(CanOpenMultiActions));
         OnPropertyChanged(nameof(CanCopyEmail));
         OnPropertyChanged(nameof(CanToggleFavorite));
+        OnPropertyChanged(nameof(SelectedProfileFolder));
+        StartLaunchCommand.NotifyCanExecuteChanged();
     }
 
     private void ReconcileSelection()
@@ -471,6 +601,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             .ToList();
 
         UpdateFavoriteTargetForSelection();
+        OnPropertyChanged(nameof(SelectedProfileFolder));
     }
 
     private IEnumerable<ProfileListItemViewModel> SortByName(IEnumerable<ProfileListItemViewModel> source)
@@ -478,14 +609,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         if (_lastSortAscending)
         {
             return source
-                .OrderByDescending(static profile => profile.IsFavorite)
-                .ThenBy(static profile => profile.SortNameKey, StringComparer.Ordinal)
+                .OrderBy(static profile => profile.SortNameKey, StringComparer.Ordinal)
                 .ThenBy(static profile => profile.SortFolderKey, StringComparer.Ordinal);
         }
 
         return source
-            .OrderBy(static profile => profile.IsFavorite)
-            .ThenByDescending(static profile => profile.SortNameKey, StringComparer.Ordinal)
+            .OrderByDescending(static profile => profile.SortNameKey, StringComparer.Ordinal)
             .ThenByDescending(static profile => profile.SortFolderKey, StringComparer.Ordinal);
     }
 
@@ -494,14 +623,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         if (_lastSortAscending)
         {
             return source
-                .OrderByDescending(static profile => profile.IsFavorite)
-                .ThenBy(static profile => profile.SortEmailKey, StringComparer.Ordinal)
+                .OrderBy(static profile => profile.SortEmailKey, StringComparer.Ordinal)
                 .ThenByDescending(static profile => profile.LastTs);
         }
 
         return source
-            .OrderBy(static profile => profile.IsFavorite)
-            .ThenByDescending(static profile => profile.SortEmailKey, StringComparer.Ordinal)
+            .OrderByDescending(static profile => profile.SortEmailKey, StringComparer.Ordinal)
             .ThenBy(static profile => profile.LastTs);
     }
 
@@ -510,14 +637,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         if (_lastSortAscending)
         {
             return source
-                .OrderByDescending(static profile => profile.IsFavorite)
-                .ThenBy(static profile => profile.LastTs)
+                .OrderBy(static profile => profile.LastTs)
                 .ThenBy(static profile => profile.SortNameKey, StringComparer.Ordinal);
         }
 
         return source
-            .OrderBy(static profile => profile.IsFavorite)
-            .ThenByDescending(static profile => profile.LastTs)
+            .OrderByDescending(static profile => profile.LastTs)
             .ThenBy(static profile => profile.SortNameKey, StringComparer.Ordinal);
     }
 
@@ -526,19 +651,17 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         if (_lastSortAscending)
         {
             return source
-                .OrderByDescending(static profile => profile.IsFavorite)
-                .ThenBy(static profile => GetProfileSortBucket(profile.Folder))
-                .ThenBy(static profile => GetProfileSortNumber(profile.Folder))
-                .ThenBy(static profile => profile.SortFolderKey, StringComparer.Ordinal)
-                .ThenBy(static profile => profile.SortNameKey, StringComparer.Ordinal);
+                .OrderBy(profile => GetProfileSortBucket(profile.Folder))
+                .ThenBy(profile => GetProfileSortNumber(profile.Folder))
+                .ThenBy(profile => profile.SortFolderKey, StringComparer.Ordinal)
+                .ThenBy(profile => profile.SortNameKey, StringComparer.Ordinal);
         }
 
         return source
-            .OrderBy(static profile => profile.IsFavorite)
-            .ThenByDescending(static profile => GetProfileSortBucket(profile.Folder))
-            .ThenByDescending(static profile => GetProfileSortNumber(profile.Folder))
-            .ThenByDescending(static profile => profile.SortFolderKey, StringComparer.Ordinal)
-            .ThenBy(static profile => profile.SortNameKey, StringComparer.Ordinal);
+            .OrderByDescending(profile => GetProfileSortBucket(profile.Folder))
+            .ThenByDescending(profile => GetProfileSortNumber(profile.Folder))
+            .ThenByDescending(profile => profile.SortFolderKey, StringComparer.Ordinal)
+            .ThenBy(profile => profile.SortNameKey, StringComparer.Ordinal);
     }
 
     private static int GetProfileSortBucket(string folder)
@@ -608,6 +731,88 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         HideWindowRequested?.Invoke();
     }
 
+    private bool ExecuteOpenWithQuickLink(
+        IReadOnlyList<ProfileListItemViewModel> profiles,
+        string errorTitle,
+        Action<IBrowserLaunchActions, string> defaultAction)
+    {
+        if (IsBusy || profiles.Count == 0)
+        {
+            return false;
+        }
+
+        var quickLink = _quickLinkSelectionService.GetActiveSnippet();
+        var errors = new List<string>();
+        foreach (var profile in profiles)
+        {
+            try
+            {
+                if (HasQuickLinkUrls(quickLink))
+                {
+                    _chrome.OpenUrlsInProfile(profile.Folder, quickLink!.Urls);
+                    var postLaunchText = _quickLinkSelectionService.MarkLaunched(quickLink);
+                    QuickLinkPostLaunchInputRequested?.Invoke(postLaunchText);
+                }
+                else
+                {
+                    defaultAction(_chrome, profile.Folder);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to process profile {Folder}", profile.Folder);
+                errors.Add($"{profile.Folder}: {ex.Message}");
+            }
+        }
+
+        if (errors.Count > 0)
+        {
+            DialogRequested?.Invoke(errorTitle, string.Join(Environment.NewLine, errors));
+            return false;
+        }
+
+        HideWindowRequested?.Invoke();
+        return true;
+    }
+
+    private static bool HasQuickLinkUrls(Snippet? snippet)
+    {
+        return snippet is not null && snippet.Urls.Count > 0;
+    }
+
+    private ProfileListItemViewModel? GetNextRotationProfile()
+    {
+        if (FilteredProfiles.Count == 0)
+        {
+            return null;
+        }
+
+        var visible = FilteredProfiles.ToList();
+        var lastProfileKey = _rotationStateService.GetLastProfileKey();
+        if (!string.IsNullOrWhiteSpace(lastProfileKey))
+        {
+            var lastIndex = visible.FindIndex(profile =>
+                string.Equals(BuildKey(profile.Folder, profile.Path), lastProfileKey, StringComparison.Ordinal));
+            if (lastIndex >= 0)
+            {
+                return visible[(lastIndex + 1) % visible.Count];
+            }
+        }
+
+        if (_selectedProfiles.Count > 0)
+        {
+            var selectedKey = BuildKey(_selectedProfiles[0].Folder, _selectedProfiles[0].Path);
+            var selectedIndex = visible.FindIndex(profile =>
+                string.Equals(BuildKey(profile.Folder, profile.Path), selectedKey, StringComparison.Ordinal));
+            if (selectedIndex >= 0)
+            {
+                return visible[selectedIndex];
+            }
+        }
+
+        return visible[0];
+    }
+
     private List<ProfileListItemViewModel> GetProfilesForAction()
     {
         if (_selectedProfiles.Count > 0)
@@ -644,7 +849,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             {
                 match.IsFavorite = value;
             }
-
             EnqueueFavoritePersist();
             ApplyFilterAndSort();
         }
@@ -739,6 +943,80 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         ComposeEmailCommand.NotifyCanExecuteChanged();
         ToggleFavoriteForSelectionCommand.NotifyCanExecuteChanged();
         ToggleFavoriteForItemCommand.NotifyCanExecuteChanged();
+        StartLaunchCommand.NotifyCanExecuteChanged();
+    }
+
+    private void SetFarm(ProfileListItemViewModel item, bool value)
+    {
+        var key = BuildKey(item.Folder, item.Path);
+        var previous = item.IsFarm;
+        item.IsFarm = value;
+
+        try
+        {
+            _store.MarkFarm(item.Folder, item.Path, value, persist: false);
+            var match = _allProfiles.FirstOrDefault(profile =>
+                string.Equals(BuildKey(profile.Folder, profile.Path), key, StringComparison.Ordinal));
+            if (match is not null)
+            {
+                match.IsFarm = value;
+            }
+        }
+        catch
+        {
+            item.IsFarm = previous;
+            throw;
+        }
+    }
+
+    public void ToggleFarmForItem(ProfileListItemViewModel? item)
+    {
+        if (item is null || IsBusy)
+        {
+            return;
+        }
+
+        var makeFarm = !item.IsFarm;
+        try
+        {
+            SetFarm(item, makeFarm);
+            _store.PersistFarm();
+            ApplyFilterAndSort();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to update farm for {Folder}", item.Folder);
+            DialogRequested?.Invoke("Farm", $"{item.Folder}: {ex.Message}");
+        }
+    }
+
+    public void SetTagsForItem(ProfileListItemViewModel? item, string tagsText)
+    {
+        if (item is null || IsBusy)
+        {
+            return;
+        }
+
+        var normalized = tagsText ?? string.Empty;
+        var previous = item.TagsText;
+        item.TagsText = normalized;
+        try
+        {
+            _store.SetTags(item.Folder, item.Path, normalized, persist: true);
+            var match = _allProfiles.FirstOrDefault(profile =>
+                string.Equals(BuildKey(profile.Folder, profile.Path), BuildKey(item.Folder, item.Path), StringComparison.Ordinal));
+            if (match is not null)
+            {
+                match.TagsText = item.TagsText;
+            }
+            ApplyFilterAndSort();
+        }
+        catch (Exception ex)
+        {
+            item.TagsText = previous;
+            _logger.LogError(ex, "Failed to update tags for {Folder}", item.Folder);
+            DialogRequested?.Invoke("Tags", $"{item.Folder}: {ex.Message}");
+        }
     }
 
     private void HandleFilteredProfilesChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -749,10 +1027,17 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(CanOpenMultiActions));
         OnPropertyChanged(nameof(CanCopyEmail));
         OnPropertyChanged(nameof(CanToggleFavorite));
+        StartLaunchCommand.NotifyCanExecuteChanged();
     }
 
     private void PostToUi(Action action)
     {
+        if (_dispatcherQueue is null)
+        {
+            action();
+            return;
+        }
+
         if (_dispatcherQueue.HasThreadAccess)
         {
             action();
@@ -802,3 +1087,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _searchDebounceCts?.Dispose();
     }
 }
+
+public enum ProfileCategoryTab
+{
+    All = 0,
+    Favorites = 1,
+    Farm = 2,
+}
+
+public sealed record CategorySelectionState(bool Favorites, bool Farm);

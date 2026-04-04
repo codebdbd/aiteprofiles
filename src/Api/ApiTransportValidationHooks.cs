@@ -61,9 +61,9 @@ public static class ApiTransportValidationHooks
             {
                 Directory.Delete(tempDir, recursive: true);
             }
-            catch
+            catch (Exception ex)
             {
-                // best effort cleanup
+                System.Diagnostics.Debug.WriteLine($"Cleanup failed: {ex.GetType().Name}");
             }
         }
     }

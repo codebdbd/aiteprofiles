@@ -18,7 +18,7 @@ namespace AiteProfiles;
 public sealed partial class MainWindow : Window
 {
     // Width derived from current MainPage content geometry (columns + paddings + list border + scrollbar reserve).
-    private const int ContentWindowWidth = 576;
+    private const int ContentWindowWidth = 640;
     private const int MinimumWindowHeight = 420;
     private const int PopupBottomMargin = 10;
     private const int PopupHiddenOffset = 24;
@@ -38,7 +38,9 @@ public sealed partial class MainWindow : Window
     private AppWindow? _appWindow;
     private bool _closeToTray = true;
     private bool _isShuttingDown;
+    private bool _trayBindingsInitialized;
     private bool _trayPopupActive;
+    private DateTimeOffset _suppressAutoHideUntil = DateTimeOffset.MinValue;
     private DateTimeOffset _lastSignalToggleAt = DateTimeOffset.MinValue;
     private static readonly TimeSpan SignalToggleDebounce = TimeSpan.FromMilliseconds(200);
     private const string WindowGeometryKeyPrefix = "window/geometry";
@@ -58,8 +60,18 @@ public sealed partial class MainWindow : Window
         this.VisibilityChanged += HandleVisibilityChanged;
 
         ConfigureWindowBehavior();
-        ConfigureTrayBindings();
         RestoreWindowGeometry();
+    }
+
+    public void EnsureTrayBindings()
+    {
+        if (_trayBindingsInitialized)
+        {
+            return;
+        }
+
+        _trayBindingsInitialized = true;
+        ConfigureTrayBindings();
     }
 
     public void ShowWindow()
@@ -69,6 +81,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        _suppressAutoHideUntil = DateTimeOffset.UtcNow.AddSeconds(2);
         PositionPopup(preShowHidden: true);
         _appWindow?.Show();
         SetTrayPopupActive(_closeToTray);
@@ -272,6 +285,7 @@ public sealed partial class MainWindow : Window
 
         if (args.WindowActivationState == WindowActivationState.Deactivated &&
             _closeToTray &&
+            DateTimeOffset.UtcNow >= _suppressAutoHideUntil &&
             _appWindow?.IsVisible == true)
         {
             HideWindow();

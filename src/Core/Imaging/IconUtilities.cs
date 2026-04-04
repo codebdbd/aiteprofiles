@@ -70,8 +70,9 @@ public static class IconUtilities
         {
             svgText = File.ReadAllText(fullPath, Encoding.UTF8);
         }
-        catch
+        catch (Exception ex)
         {
+            System.Diagnostics.Debug.WriteLine($"Read SVG failed: {ex.GetType().Name}");
             return fullPath;
         }
 

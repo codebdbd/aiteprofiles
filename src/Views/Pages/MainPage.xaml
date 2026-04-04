@@ -11,8 +11,8 @@
     KeyDown="PageKeyDown">
 
     <Grid Padding="12"
-          Background="{StaticResource PanelBackdropBaseBrush}"
-          RowSpacing="8">
+          Background="#191919"
+          RowSpacing="0">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -27,62 +27,356 @@
                 MinHeight="12" />
 
         <Grid Grid.Row="1"
+              Margin="0,0,0,8"
               ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <TextBox Grid.Column="0"
-                     x:Name="SearchBox"
-                     Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                     PlaceholderText="{Binding SearchPlaceholder, Mode=OneWay}"
-                     MinHeight="32" />
+            <AutoSuggestBox Grid.Column="0"
+                            x:Name="TerminalInputBox"
+                            PlaceholderText="Quick Link"
+                            KeyDown="TerminalInputKeyDown"
+                            QuerySubmitted="TerminalQuerySubmitted"
+                            SuggestionChosen="TerminalSuggestionChosen"
+                            TextChanged="TerminalTextChanged"
+                            MinHeight="32"
+                            TabIndex="0">
+                <AutoSuggestBox.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Padding="6,3">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       Text="{Binding Name}"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2"
+                                       Text="{Binding PrimaryUrl}"
+                                       FontStyle="Italic"
+                                       Opacity="0.88"
+                                       TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+                    </DataTemplate>
+                </AutoSuggestBox.ItemTemplate>
+            </AutoSuggestBox>
+
+            <ToggleButton Grid.Column="1"
+                          x:Name="TerminalRememberToggleButton"
+                          Checked="TerminalRememberChanged"
+                          Unchecked="TerminalRememberChanged"
+                          VerticalAlignment="Center"
+                          VerticalContentAlignment="Center"
+                          HorizontalContentAlignment="Center"
+                          MinWidth="36"
+                          MinHeight="32"
+                          Background="{StaticResource PanelBackdropBaseBrush}"
+                          BorderBrush="{StaticResource BorderSoftBrush}"
+                          TabIndex="1">
+                <FontIcon x:Name="TerminalRememberIcon"
+                          Glyph="&#xE785;"
+                          FontFamily="Segoe MDL2 Assets" />
+            </ToggleButton>
+
+            <ToggleButton Grid.Column="2"
+                          x:Name="RotationToggleButton"
+                          Checked="RotationToggleChanged"
+                          Unchecked="RotationToggleChanged"
+                          VerticalAlignment="Center"
+                          VerticalContentAlignment="Center"
+                          HorizontalContentAlignment="Center"
+                          MinWidth="36"
+                          MinHeight="32"
+                          Background="{StaticResource PanelBackdropBaseBrush}"
+                          BorderBrush="{StaticResource BorderSoftBrush}"
+                          TabIndex="2">
+                <FontIcon x:Name="RotationToggleIcon"
+                          Glyph="&#xE8D4;"
+                          FontFamily="Segoe MDL2 Assets" />
+            </ToggleButton>
+
+            <Button Grid.Column="3"
+                    MinWidth="36"
+                    MinHeight="32"
+                    Margin="0"
+                    TabIndex="3">
+                <Button.Content>
+                    <FontIcon Glyph="&#xE713;"
+                              FontFamily="Segoe MDL2 Assets" />
+                </Button.Content>
+                <Button.Flyout>
+                    <MenuFlyout>
+                        <MenuFlyoutItem Text="Add Link"
+                                        Click="TerminalAddClicked">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE710;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem Text="Edit Selected Link"
+                                        Click="TerminalEditClicked">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE70F;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Text="Import"
+                                        Click="TerminalImportClicked">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE8B7;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem Text="Export"
+                                        Click="TerminalExportClicked">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE74E;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem Text="Refresh Snippets"
+                                        Click="TerminalRefreshClicked">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE72C;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Text="About"
+                                        Click="BottomAboutClicked">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE946;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem Text="Exit Application"
+                                        Click="BottomCloseClicked">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE8BB;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
         </Grid>
 
         <Grid Grid.Row="2"
-              ColumnSpacing="8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <Button Grid.Column="0"
-                    Content="Name"
-                    Style="{StaticResource SectionHeaderButtonStyle}"
-                    Click="SortByNameClicked"
-                    HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Center"
-                    VerticalContentAlignment="Center"
-                    MinHeight="32" />
-            <Button Grid.Column="1"
-                    Content="Time"
-                    Style="{StaticResource SectionHeaderButtonStyle}"
-                    Click="SortByTimeClicked"
-                    HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Center"
-                    VerticalContentAlignment="Center"
-                    MinHeight="32" />
-            <Button Grid.Column="2"
-                    Content="Profile"
-                    Style="{StaticResource SectionHeaderButtonStyle}"
-                    Click="SortByProfileClicked"
-                    HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Center"
-                    VerticalContentAlignment="Center"
-                    MinHeight="32" />
-            <Button Grid.Column="3"
-                    Content="Email"
-                    Style="{StaticResource SectionHeaderButtonStyle}"
-                    Click="SortByEmailClicked"
-                    HorizontalAlignment="Stretch"
-                    HorizontalContentAlignment="Center"
-                    VerticalContentAlignment="Center"
-                    MinHeight="32" />
+              RowSpacing="4">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0"
+                  ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0"
+                            Orientation="Horizontal"
+                            Spacing="12">
+                    <Button x:Name="AllTabButton"
+                            Click="AllTabClicked"
+                            Padding="6,0"
+                            MinHeight="0"
+                            Background="Transparent"
+                            BorderThickness="0">
+                        <Button.Resources>
+                            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="Transparent" />
+                            <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="Transparent" />
+                        </Button.Resources>
+                        <StackPanel Spacing="4">
+                            <TextBlock x:Name="AllTabText"
+                                       Text="All"
+                                       FontSize="14"
+                                       FontWeight="SemiBold" />
+                            <Border x:Name="AllTabUnderline"
+                                    Height="2"
+                                    Background="#FFFFFF" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="FavoritesTabButton"
+                            Click="FavoritesTabClicked"
+                            Padding="6,0"
+                            MinHeight="0"
+                            Background="Transparent"
+                            BorderThickness="0">
+                        <Button.Resources>
+                            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="Transparent" />
+                            <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="Transparent" />
+                        </Button.Resources>
+                        <StackPanel Spacing="4">
+                            <TextBlock x:Name="FavoritesTabText"
+                                       Text="Favorites"
+                                       FontSize="14"
+                                       Opacity="0.7" />
+                            <Border x:Name="FavoritesTabUnderline"
+                                    Height="2"
+                                    Background="#FFFFFF"
+                                    Opacity="0" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="FarmTabButton"
+                            Click="FarmTabClicked"
+                            Padding="6,0"
+                            MinHeight="0"
+                            Background="Transparent"
+                            BorderThickness="0">
+                        <Button.Resources>
+                            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="Transparent" />
+                            <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="Transparent" />
+                        </Button.Resources>
+                        <StackPanel Spacing="4">
+                            <TextBlock x:Name="FarmTabText"
+                                       Text="Farm"
+                                       FontSize="14"
+                                       Opacity="0.7" />
+                            <Border x:Name="FarmTabUnderline"
+                                    Height="2"
+                                    Background="#FFFFFF"
+                                    Opacity="0" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <TextBox Grid.Column="1"
+                         x:Name="SearchBox"
+                         Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         PlaceholderText="{Binding SearchPlaceholder, Mode=OneWay}"
+                         MinHeight="32"
+                         TabIndex="4" />
+            </Grid>
+
+            <Border Grid.Row="1"
+                    BorderBrush="{StaticResource SurfaceStrokeColorDefaultBrush}"
+                    BorderThickness="0,1,0,1"
+                    Padding="0">
+                <Grid ColumnSpacing="6"
+                      Margin="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="24" />
+                        <ColumnDefinition Width="60" />
+                        <ColumnDefinition Width="170" />
+                        <ColumnDefinition Width="96" />
+                        <ColumnDefinition Width="120" />
+                        <ColumnDefinition Width="118" />
+                    </Grid.ColumnDefinitions>
+
+                    <Button Grid.Column="0"
+                            x:Name="SelectAllProfilesButton"
+                            Click="SelectAllProfilesClicked"
+                            IsTabStop="False"
+                            Padding="0"
+                            Margin="0"
+                            MinWidth="24"
+                            Width="24"
+                            MinHeight="24"
+                            Height="24"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center">
+                        <Grid Width="14"
+                              Height="14">
+                            <Border x:Name="SelectAllProfilesBox"
+                                    CornerRadius="3"
+                                    BorderThickness="1"
+                                    BorderBrush="#A0A0A0"
+                                    Background="Transparent" />
+                            <FontIcon x:Name="SelectAllProfilesGlyph"
+                                      Glyph="&#xE73E;"
+                                      FontFamily="Segoe MDL2 Assets"
+                                      FontSize="9"
+                                      Foreground="#191919"
+                                      HorizontalAlignment="Center"
+                                      VerticalAlignment="Center"
+                                      Opacity="0" />
+                        </Grid>
+                    </Button>
+
+                    <Button Grid.Column="2"
+                            Click="ProfileHeaderClicked"
+                            Padding="0"
+                            MinHeight="24"
+                            HorizontalContentAlignment="Left"
+                            VerticalContentAlignment="Center"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            HorizontalAlignment="Stretch">
+                        <Button.Resources>
+                            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="Transparent" />
+                            <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="Transparent" />
+                        </Button.Resources>
+                        <TextBlock Text="Profiles"
+                                   FontSize="12"
+                                   Opacity="0.7"
+                                   VerticalAlignment="Center"
+                                   HorizontalAlignment="Left"
+                                   TextAlignment="Left" />
+                    </Button>
+
+                    <Button Grid.Column="3"
+                            Click="TimeHeaderClicked"
+                            Padding="0"
+                            MinHeight="24"
+                            HorizontalContentAlignment="Left"
+                            VerticalContentAlignment="Center"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            HorizontalAlignment="Stretch">
+                        <Button.Resources>
+                            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="Transparent" />
+                            <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="Transparent" />
+                        </Button.Resources>
+                        <TextBlock Text="Time"
+                                   FontSize="12"
+                                   Opacity="0.7"
+                                   VerticalAlignment="Center"
+                                   HorizontalAlignment="Left"
+                                   TextAlignment="Left" />
+                    </Button>
+
+                    <TextBlock Grid.Column="4"
+                               Text="Tags"
+                               FontSize="12"
+                               Opacity="0.7"
+                               VerticalAlignment="Center"
+                               HorizontalAlignment="Left"
+                               TextAlignment="Left" />
+
+                    <TextBlock Grid.Column="5"
+                               Text="Actions"
+                               FontSize="12"
+                               Opacity="0.7"
+                               VerticalAlignment="Center"
+                               HorizontalAlignment="Left"
+                               TextAlignment="Left" />
+                </Grid>
+            </Border>
         </Grid>
 
         <ListView Grid.Row="3"
                   x:Name="ProfilesListView"
+                  Margin="0,0,0,0"
+                  Padding="0"
+                  Background="#191919"
+                  BorderThickness="0"
                   ItemsSource="{Binding FilteredProfiles}"
                   SelectionMode="Extended"
                   IsMultiSelectCheckBoxEnabled="False"
@@ -95,24 +389,160 @@
             </ListView.ItemContainerTransitions>
             <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem">
+                    <Setter Property="HorizontalAlignment" Value="Stretch" />
                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="VerticalContentAlignment" Value="Stretch" />
                     <Setter Property="Height" Value="72" />
+                    <Setter Property="Margin" Value="0" />
                     <Setter Property="Padding" Value="0" />
                     <Setter Property="Background" Value="Transparent" />
+                    <Setter Property="Foreground" Value="#FFFFFF" />
+                    <Setter Property="UseSystemFocusVisuals" Value="False" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ListViewItem">
+                                <Grid x:Name="RootGrid"
+                                      Background="Transparent">
+                                    <Border x:Name="ItemBackground"
+                                            Background="Transparent" />
+
+                                    <ContentPresenter x:Name="ItemContentPresenter"
+                                                      Content="{TemplateBinding Content}"
+                                                      ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                      HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                      VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+
+                                    <VisualStateManager.VisualStateGroups>
+                                        <VisualStateGroup x:Name="CommonStates">
+                                            <VisualState x:Name="Normal" />
+                                            <VisualState x:Name="PointerOver">
+                                                <Storyboard>
+                                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ItemBackground"
+                                                                                   Storyboard.TargetProperty="Background">
+                                                        <DiscreteObjectKeyFrame KeyTime="0"
+                                                                                Value="#3A3A3A" />
+                                                    </ObjectAnimationUsingKeyFrames>
+                                                </Storyboard>
+                                            </VisualState>
+                                            <VisualState x:Name="Pressed">
+                                                <Storyboard>
+                                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ItemBackground"
+                                                                                   Storyboard.TargetProperty="Background">
+                                                        <DiscreteObjectKeyFrame KeyTime="0"
+                                                                                Value="#404040" />
+                                                    </ObjectAnimationUsingKeyFrames>
+                                                </Storyboard>
+                                            </VisualState>
+                                            <VisualState x:Name="PointerOverPressed">
+                                                <Storyboard>
+                                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ItemBackground"
+                                                                                   Storyboard.TargetProperty="Background">
+                                                        <DiscreteObjectKeyFrame KeyTime="0"
+                                                                                Value="#404040" />
+                                                    </ObjectAnimationUsingKeyFrames>
+                                                </Storyboard>
+                                            </VisualState>
+                                            <VisualState x:Name="Disabled">
+                                                <Storyboard>
+                                                    <DoubleAnimation Storyboard.TargetName="RootGrid"
+                                                                     Storyboard.TargetProperty="Opacity"
+                                                                     To="0.5"
+                                                                     Duration="0" />
+                                                </Storyboard>
+                                            </VisualState>
+                                        </VisualStateGroup>
+
+                                        <VisualStateGroup x:Name="SelectionStates">
+                                            <VisualState x:Name="Unselected" />
+                                            <VisualState x:Name="Selected">
+                                                <Storyboard>
+                                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ItemBackground"
+                                                                                   Storyboard.TargetProperty="Background">
+                                                        <DiscreteObjectKeyFrame KeyTime="0"
+                                                                                Value="#444444" />
+                                                    </ObjectAnimationUsingKeyFrames>
+                                                </Storyboard>
+                                            </VisualState>
+                                            <VisualState x:Name="SelectedUnfocused">
+                                                <Storyboard>
+                                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ItemBackground"
+                                                                                   Storyboard.TargetProperty="Background">
+                                                        <DiscreteObjectKeyFrame KeyTime="0"
+                                                                                Value="#444444" />
+                                                    </ObjectAnimationUsingKeyFrames>
+                                                </Storyboard>
+                                            </VisualState>
+                                            <VisualState x:Name="SelectedPointerOver">
+                                                <Storyboard>
+                                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ItemBackground"
+                                                                                   Storyboard.TargetProperty="Background">
+                                                        <DiscreteObjectKeyFrame KeyTime="0"
+                                                                                Value="#4A4A4A" />
+                                                    </ObjectAnimationUsingKeyFrames>
+                                                </Storyboard>
+                                            </VisualState>
+                                            <VisualState x:Name="SelectedPressed">
+                                                <Storyboard>
+                                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ItemBackground"
+                                                                                   Storyboard.TargetProperty="Background">
+                                                        <DiscreteObjectKeyFrame KeyTime="0"
+                                                                                Value="#4A4A4A" />
+                                                    </ObjectAnimationUsingKeyFrames>
+                                                </Storyboard>
+                                            </VisualState>
+                                        </VisualStateGroup>
+                                    </VisualStateManager.VisualStateGroups>
+                                </Grid>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
                 </Style>
             </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="viewModels:ProfileListItemViewModel">
-                    <Grid ColumnSpacing="8"
+                    <Grid ColumnSpacing="6"
                           Height="72"
-                          Padding="6,0">
+                          Padding="0,2,0,2">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="68" />
-                            <ColumnDefinition Width="220" />
-                            <ColumnDefinition Width="220" />
+                            <ColumnDefinition Width="24" />
+                            <ColumnDefinition Width="60" />
+                            <ColumnDefinition Width="170" />
+                            <ColumnDefinition Width="96" />
+                            <ColumnDefinition Width="120" />
+                            <ColumnDefinition Width="118" />
                         </Grid.ColumnDefinitions>
 
-                        <Border Grid.Column="0"
+                        <Button Grid.Column="0"
+                                Click="ProfileCheckBoxClicked"
+                                Tag="{Binding}"
+                                IsTabStop="False"
+                                Padding="0"
+                                Margin="0"
+                                MinWidth="24"
+                                Width="24"
+                                MinHeight="24"
+                                Height="24"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center">
+                            <Grid Width="14"
+                                  Height="14">
+                                <Border CornerRadius="3"
+                                        BorderThickness="1"
+                                        BorderBrush="{Binding SelectionBoxBorderBrush}"
+                                        Background="{Binding SelectionBoxBackground}" />
+                                <FontIcon Glyph="&#xE73E;"
+                                          FontFamily="Segoe MDL2 Assets"
+                                          FontSize="9"
+                                          Foreground="#191919"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          Opacity="{Binding SelectionGlyphOpacity}" />
+                            </Grid>
+                        </Button>
+
+                        <Border Grid.Column="1"
                                 Width="56"
                                 Height="56"
                                 Margin="0"
@@ -122,71 +552,141 @@
                                 VerticalAlignment="Center">
                             <Image Source="{Binding ProfileImageUri}"
                                    Stretch="UniformToFill" />
+                            <ToolTipService.ToolTip>
+                                <ToolTip Content="{Binding ProfileTooltip}" />
+                            </ToolTipService.ToolTip>
                         </Border>
 
-                        <StackPanel Grid.Column="1"
-                                    Spacing="3"
+                        <StackPanel Grid.Column="2"
+                                    Spacing="1"
                                     VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Name}"
+                            <TextBlock Text="{Binding EmailLocal}"
+                                       FontSize="14"
+                                       Foreground="#D4D4D4"
                                        FontWeight="SemiBold"
-                                       TextWrapping="WrapWholeWords" />
-                            <TextBlock Text="{Binding LastLaunchLine}"
-                                       Opacity="0.8"
-                                       TextWrapping="WrapWholeWords" />
-                        </StackPanel>
-
-                        <Grid Grid.Column="2"
-                              ColumnSpacing="8"
-                              VerticalAlignment="Center">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0"
+                                       TextWrapping="WrapWholeWords"
+                                       VerticalAlignment="Center" />
+                            <StackPanel Orientation="Horizontal"
                                         Spacing="3"
                                         VerticalAlignment="Center">
-                                <TextBlock Text="{Binding EmailLine}"
-                                           Opacity="0.9"
-                                           TextWrapping="WrapWholeWords" />
                                 <StackPanel Orientation="Horizontal"
-                                            Spacing="6">
-                                    <StackPanel Orientation="Horizontal" Spacing="4">
-                                        <FontIcon Glyph="&#xE72E;"
-                                                  FontFamily="Segoe MDL2 Assets"
-                                                  FontSize="12"
-                                                  Opacity="0.8" />
-                                        <TextBlock Text="{Binding PasswordsDisplay}"
-                                                   Opacity="0.75"
-                                                   FontSize="12" />
-                                    </StackPanel>
-                                    <StackPanel Orientation="Horizontal" Spacing="4">
-                                        <FontIcon Glyph="&#xE734;"
-                                                  FontFamily="Segoe MDL2 Assets"
-                                                  FontSize="12"
-                                                  Opacity="0.8" />
-                                        <TextBlock Text="{Binding BookmarksDisplay}"
-                                                   Opacity="0.75"
-                                                   FontSize="12" />
-                                    </StackPanel>
-                                    <StackPanel Orientation="Horizontal" Spacing="4">
-                                        <FontIcon Glyph="&#xE7F1;"
-                                                  FontFamily="Segoe MDL2 Assets"
-                                                  FontSize="12"
-                                                  Opacity="0.8" />
-                                        <TextBlock Text="{Binding DiskDisplay}"
-                                                   Opacity="0.75"
-                                                   FontSize="12" />
-                                    </StackPanel>
+                                            Spacing="3">
+                                    <FontIcon Glyph="&#xE72E;"
+                                              FontFamily="Segoe MDL2 Assets"
+                                              FontSize="12"
+                                              Opacity="0.8">
+                                        <ToolTipService.ToolTip>
+                                            <ToolTip Content="Passwords" />
+                                        </ToolTipService.ToolTip>
+                                    </FontIcon>
+                                    <TextBlock Text="{Binding PasswordsDisplay}"
+                                               Opacity="0.6"
+                                               FontSize="12"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal"
+                                            Spacing="3">
+                                    <FontIcon Glyph="&#xE734;"
+                                              FontFamily="Segoe MDL2 Assets"
+                                              FontSize="12"
+                                              Opacity="0.8">
+                                        <ToolTipService.ToolTip>
+                                            <ToolTip Content="Bookmarks" />
+                                        </ToolTipService.ToolTip>
+                                    </FontIcon>
+                                    <TextBlock Text="{Binding BookmarksDisplay}"
+                                               Opacity="0.6"
+                                               FontSize="12"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal"
+                                            Spacing="3">
+                                    <FontIcon Glyph="&#xE7F1;"
+                                              FontFamily="Segoe MDL2 Assets"
+                                              FontSize="12"
+                                              Opacity="0.8">
+                                        <ToolTipService.ToolTip>
+                                            <ToolTip Content="Disk usage" />
+                                        </ToolTipService.ToolTip>
+                                    </FontIcon>
+                                    <TextBlock Text="{Binding DiskDisplay}"
+                                               Opacity="0.6"
+                                               FontSize="12"
+                                               VerticalAlignment="Center" />
                                 </StackPanel>
                             </StackPanel>
-                            <Button Grid.Column="1"
-                                    Content="{Binding FavoriteGlyph}"
-                                    Tag="{Binding}"
-                                    Click="FavoriteClicked"
-                                    HorizontalAlignment="Right"
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="3"
+                                    Spacing="1"
                                     VerticalAlignment="Center"
-                                    MinWidth="36" />
-                        </Grid>
+                                    HorizontalAlignment="Left">
+                            <TextBlock Text="{Binding LastLaunchTime}"
+                                       FontSize="14"
+                                       HorizontalAlignment="Left"
+                                       TextAlignment="Left" />
+                            <TextBlock Text="{Binding LastLaunchDate}"
+                                       FontSize="12"
+                                       HorizontalAlignment="Left"
+                                       TextAlignment="Left"
+                                       Opacity="0.6" />
+                        </StackPanel>
+
+                        <TextBlock Grid.Column="4"
+                                   Text="{Binding TagsDisplay}"
+                                   FontSize="12"
+                                   Opacity="0.6"
+                                   VerticalAlignment="Center"
+                                   HorizontalAlignment="Left"
+                                   TextAlignment="Left"
+                                   TextWrapping="WrapWholeWords"
+                                   MaxLines="3"
+                                   TextTrimming="CharacterEllipsis" />
+
+                        <StackPanel Grid.Column="5"
+                                    Orientation="Horizontal"
+                                    Spacing="4"
+                                    VerticalAlignment="Center"
+                                    HorizontalAlignment="Left">
+                            <Button MinWidth="34"
+                                    MinHeight="28"
+                                    Padding="0"
+                                    Margin="0"
+                                    IsTabStop="False"
+                                    Background="{Binding FavoriteButtonBackground}"
+                                    BorderBrush="{StaticResource BorderSoftBrush}"
+                                    Click="FavoriteCategoryClicked"
+                                    Tag="{Binding}">
+                                <FontIcon Glyph="&#xE734;"
+                                          FontFamily="Segoe MDL2 Assets"
+                                          FontSize="12" />
+                            </Button>
+                            <Button MinWidth="34"
+                                    MinHeight="28"
+                                    Padding="0"
+                                    Margin="0"
+                                    IsTabStop="False"
+                                    Background="{Binding FarmButtonBackground}"
+                                    BorderBrush="{StaticResource BorderSoftBrush}"
+                                    Click="FarmCategoryClicked"
+                                    Tag="{Binding}">
+                                <FontIcon Glyph="&#xE7BA;"
+                                          FontFamily="Segoe MDL2 Assets"
+                                          FontSize="12" />
+                            </Button>
+                            <Button MinWidth="34"
+                                    MinHeight="28"
+                                    Padding="0"
+                                    Margin="0"
+                                    IsTabStop="False"
+                                    BorderBrush="{StaticResource BorderSoftBrush}"
+                                    Click="TagsClicked"
+                                    Tag="{Binding}">
+                                <FontIcon Glyph="&#xE8EC;"
+                                          FontFamily="Segoe MDL2 Assets"
+                                          FontSize="12" />
+                            </Button>
+                        </StackPanel>
                     </Grid>
                 </DataTemplate>
             </ListView.ItemTemplate>
@@ -206,6 +706,11 @@
                     <MenuFlyoutItem x:Name="MenuIncognito" Text="Open Incognito" Click="MenuIncognitoClicked">
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph="&#xE72E;" />
+                        </MenuFlyoutItem.Icon>
+                    </MenuFlyoutItem>
+                    <MenuFlyoutItem x:Name="MenuManageCategories" Text="Add to category..." Click="MenuManageCategoriesClicked">
+                        <MenuFlyoutItem.Icon>
+                            <FontIcon Glyph="&#xE8FD;" />
                         </MenuFlyoutItem.Icon>
                     </MenuFlyoutItem>
                     <MenuFlyoutSeparator x:Name="SeparatorAfterOpen" />
@@ -245,12 +750,6 @@
                             <FontIcon Glyph="&#xE838;" />
                         </MenuFlyoutItem.Icon>
                     </MenuFlyoutItem>
-                    <MenuFlyoutSeparator x:Name="SeparatorBeforeFavorite" />
-                    <MenuFlyoutItem x:Name="MenuFavorite" Text="{Binding FavoriteMenuText}" Click="MenuFavoriteClicked">
-                        <MenuFlyoutItem.Icon>
-                            <FontIcon Glyph="&#xE734;" />
-                        </MenuFlyoutItem.Icon>
-                    </MenuFlyoutItem>
                     <MenuFlyoutSeparator x:Name="SeparatorBeforeCreateProfile" />
                     <MenuFlyoutItem x:Name="MenuCreateProfile" Text="Create Profile" Click="MenuCreateProfileClicked">
                         <MenuFlyoutItem.Icon>
@@ -262,49 +761,12 @@
         </ListView>
 
         <Grid Grid.Row="4">
-            <StackPanel Orientation="Horizontal"
-                        Spacing="8"
-                        HorizontalAlignment="Right">
-                <Button Command="{Binding RefreshCommand}"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        BorderBrush="Transparent"
-                        MinWidth="36"
-                        MinHeight="32">
-                    <Button.Content>
-                        <FontIcon Glyph="&#xE72C;" FontSize="16" />
-                    </Button.Content>
-                    <ToolTipService.ToolTip>
-                        <ToolTip Content="Refresh" />
-                    </ToolTipService.ToolTip>
-                </Button>
-                <Button Click="BottomAboutClicked"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        BorderBrush="Transparent"
-                        MinWidth="36"
-                        MinHeight="32">
-                    <Button.Content>
-                        <FontIcon Glyph="&#xE946;" FontSize="16" />
-                    </Button.Content>
-                    <ToolTipService.ToolTip>
-                        <ToolTip Content="About" />
-                    </ToolTipService.ToolTip>
-                </Button>
-                <Button Click="BottomCloseClicked"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        BorderBrush="Transparent"
-                        MinWidth="36"
-                        MinHeight="32">
-                    <Button.Content>
-                        <FontIcon Glyph="&#xE8BB;" FontSize="16" />
-                    </Button.Content>
-                    <ToolTipService.ToolTip>
-                        <ToolTip Content="Close" />
-                    </ToolTipService.ToolTip>
-                </Button>
-            </StackPanel>
+            <Button x:Name="StartButton"
+                    Content="Start"
+                    Click="StartLaunchClicked"
+                    MinHeight="32"
+                    HorizontalAlignment="Stretch" />
         </Grid>
+
     </Grid>
 </Page>

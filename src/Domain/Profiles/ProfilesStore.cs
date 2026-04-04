@@ -25,10 +25,14 @@ public sealed class ProfilesStore
     private readonly ILogger<ProfilesStore> _logger;
     private readonly ReaderWriterLockSlim _lock = new(LockRecursionPolicy.SupportsRecursion);
     private readonly string _favoritesFilePath;
+    private readonly string _farmFilePath;
+    private readonly string _tagsFilePath;
     private readonly string _cacheFilePath;
 
     private List<Profile> _profiles = [];
     private HashSet<string> _favorites = [];
+    private HashSet<string> _farm = [];
+    private Dictionary<string, string> _tags = new(StringComparer.Ordinal);
 
     public ProfilesStore(IProfileScanner chrome, ILogger<ProfilesStore> logger, string? dataDir = null)
     {
@@ -39,9 +43,13 @@ public sealed class ProfilesStore
 
         Directory.CreateDirectory(root);
         _favoritesFilePath = Path.Combine(root, "favorites.json");
+        _farmFilePath = Path.Combine(root, "farm.json");
+        _tagsFilePath = Path.Combine(root, "tags.json");
         _cacheFilePath = Path.Combine(root, "profiles_cache.json");
 
         LoadFavorites();
+        LoadFarm();
+        LoadTags();
         RestoreProfilesFromCache();
     }
 
@@ -74,6 +82,8 @@ public sealed class ProfilesStore
                 ["disk_mb"] = profile.DiskMb,
                 ["last_ts"] = profile.LastTs,
                 ["favorite"] = profile.IsFavorite,
+                ["farm"] = profile.IsFarm,
+                ["tags"] = profile.TagsText,
             }).ToList();
         }
         finally
@@ -190,6 +200,124 @@ public sealed class ProfilesStore
         }
     }
 
+    public void MarkFarm(string folder, string path, bool value, bool persist = true)
+    {
+        var key = FavoriteKey(folder, path);
+        var changed = false;
+        HashSet<string>? farmSnapshot = null;
+
+        _lock.EnterWriteLock();
+        try
+        {
+            if (value && !_farm.Contains(key))
+            {
+                _farm.Add(key);
+                changed = true;
+            }
+            else if (!value && _farm.Contains(key))
+            {
+                _farm.Remove(key);
+                changed = true;
+            }
+
+            if (changed)
+            {
+                _profiles = _profiles.Select(profile =>
+                    string.Equals(profile.Folder, folder, StringComparison.Ordinal) &&
+                    string.Equals(profile.Path, path, StringComparison.Ordinal)
+                        ? profile with { IsFarm = value }
+                        : profile).ToList();
+                farmSnapshot = [.. _farm];
+            }
+        }
+        finally
+        {
+            _lock.ExitWriteLock();
+        }
+
+        if (changed && persist && farmSnapshot is not null)
+        {
+            SaveFarm(farmSnapshot);
+        }
+    }
+
+    public void PersistFarm()
+    {
+        HashSet<string> farm;
+        _lock.EnterReadLock();
+        try
+        {
+            farm = [.. _farm];
+        }
+        finally
+        {
+            _lock.ExitReadLock();
+        }
+
+        SaveFarm(farm);
+    }
+
+    public void SetTags(string folder, string path, string tagsText, bool persist = true)
+    {
+        var key = FavoriteKey(folder, path);
+        var normalized = NormalizeTags(tagsText);
+        var changed = false;
+        Dictionary<string, string>? tagsSnapshot = null;
+
+        _lock.EnterWriteLock();
+        try
+        {
+            var current = _tags.TryGetValue(key, out var existing) ? existing : string.Empty;
+            if (string.Equals(current, normalized, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(normalized))
+            {
+                _tags.Remove(key);
+            }
+            else
+            {
+                _tags[key] = normalized;
+            }
+
+            _profiles = _profiles.Select(profile =>
+                string.Equals(profile.Folder, folder, StringComparison.Ordinal) &&
+                string.Equals(profile.Path, path, StringComparison.Ordinal)
+                    ? profile with { TagsText = normalized }
+                    : profile).ToList();
+
+            changed = true;
+            tagsSnapshot = new Dictionary<string, string>(_tags, StringComparer.Ordinal);
+        }
+        finally
+        {
+            _lock.ExitWriteLock();
+        }
+
+        if (changed && persist && tagsSnapshot is not null)
+        {
+            SaveTags(tagsSnapshot);
+        }
+    }
+
+    public void PersistTags()
+    {
+        Dictionary<string, string> tags;
+        _lock.EnterReadLock();
+        try
+        {
+            tags = new Dictionary<string, string>(_tags, StringComparer.Ordinal);
+        }
+        finally
+        {
+            _lock.ExitReadLock();
+        }
+
+        SaveTags(tags);
+    }
+
     public void PersistFavorites()
     {
         HashSet<string> favorites;
@@ -219,6 +347,32 @@ public sealed class ProfilesStore
         }
     }
 
+    public bool IsFarm(string folder, string path)
+    {
+        _lock.EnterReadLock();
+        try
+        {
+            return _farm.Contains(FavoriteKey(folder, path));
+        }
+        finally
+        {
+            _lock.ExitReadLock();
+        }
+    }
+
+    public string GetTags(string folder, string path)
+    {
+        _lock.EnterReadLock();
+        try
+        {
+            return _tags.TryGetValue(FavoriteKey(folder, path), out var tags) ? tags : string.Empty;
+        }
+        finally
+        {
+            _lock.ExitReadLock();
+        }
+    }
+
     public ProfilesStoreValidationSnapshot GetValidationSnapshot()
     {
         _lock.EnterReadLock();
@@ -227,7 +381,10 @@ public sealed class ProfilesStore
             return new ProfilesStoreValidationSnapshot(
                 _profiles.Count,
                 _favorites.Count,
+                _farm.Count,
                 _favoritesFilePath,
+                _farmFilePath,
+                _tagsFilePath,
                 _cacheFilePath);
         }
         finally
@@ -298,6 +455,65 @@ public sealed class ProfilesStore
         _favorites = [];
     }
 
+    private void LoadFarm()
+    {
+        try
+        {
+            if (!File.Exists(_farmFilePath))
+            {
+                _farm = [];
+                return;
+            }
+
+            var root = JsonNode.Parse(File.ReadAllText(_farmFilePath));
+            if (root is JsonArray list)
+            {
+                var parsed = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var item in list)
+                {
+                    if (item is null)
+                    {
+                        continue;
+                    }
+
+                    parsed.Add(item.ToString());
+                }
+
+                _farm = parsed;
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to load farm categories");
+        }
+
+        _farm = [];
+    }
+
+    private void LoadTags()
+    {
+        try
+        {
+            if (!File.Exists(_tagsFilePath))
+            {
+                _tags = new Dictionary<string, string>(StringComparer.Ordinal);
+                return;
+            }
+
+            var parsed = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(_tagsFilePath));
+            _tags = parsed?
+                .Where(static pair => !string.IsNullOrWhiteSpace(pair.Key))
+                .ToDictionary(static pair => pair.Key, static pair => NormalizeTags(pair.Value), StringComparer.Ordinal)
+                ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to load tags");
+            _tags = new Dictionary<string, string>(StringComparer.Ordinal);
+        }
+    }
+
     private void SaveFavorites(HashSet<string>? favorites = null)
     {
         List<string> sorted;
@@ -325,6 +541,67 @@ public sealed class ProfilesStore
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to save favorites");
+        }
+    }
+
+    private void SaveFarm(HashSet<string>? farm = null)
+    {
+        List<string> sorted;
+        if (farm is null)
+        {
+            _lock.EnterReadLock();
+            try
+            {
+                sorted = _farm.OrderBy(value => value, StringComparer.Ordinal).ToList();
+            }
+            finally
+            {
+                _lock.ExitReadLock();
+            }
+        }
+        else
+        {
+            sorted = farm.OrderBy(value => value, StringComparer.Ordinal).ToList();
+        }
+
+        try
+        {
+            AtomicJsonWriter.Write(_farmFilePath, sorted);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to save farm categories");
+        }
+    }
+
+    private void SaveTags(Dictionary<string, string>? tags = null)
+    {
+        Dictionary<string, string> normalized;
+        if (tags is null)
+        {
+            _lock.EnterReadLock();
+            try
+            {
+                normalized = new Dictionary<string, string>(_tags, StringComparer.Ordinal);
+            }
+            finally
+            {
+                _lock.ExitReadLock();
+            }
+        }
+        else
+        {
+            normalized = new Dictionary<string, string>(tags, StringComparer.Ordinal);
+        }
+
+        try
+        {
+            AtomicJsonWriter.Write(_tagsFilePath, normalized.OrderBy(static pair => pair.Key, StringComparer.Ordinal)
+                .ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.Ordinal));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to save tags");
         }
     }
 
@@ -506,6 +783,8 @@ public sealed class ProfilesStore
         try
         {
             var favorites = new HashSet<string>(_favorites, StringComparer.Ordinal);
+            var farm = new HashSet<string>(_farm, StringComparer.Ordinal);
+            var tags = new Dictionary<string, string>(_tags, StringComparer.Ordinal);
             _profiles = rows.Select(row => new Profile
             {
                 Folder = row.Folder,
@@ -514,6 +793,8 @@ public sealed class ProfilesStore
                 LastTs = row.LastTs,
                 Path = row.Path,
                 IsFavorite = favorites.Contains(FavoriteKey(row.Folder, row.Path)),
+                IsFarm = farm.Contains(FavoriteKey(row.Folder, row.Path)),
+                TagsText = tags.TryGetValue(FavoriteKey(row.Folder, row.Path), out var value) ? value : string.Empty,
                 Passwords = row.Passwords,
                 Bookmarks = row.Bookmarks,
                 DiskMb = row.DiskMb,
@@ -583,10 +864,27 @@ public sealed class ProfilesStore
 
         return (1, 9999);
     }
+
+    private static string NormalizeTags(string tagsText)
+    {
+        if (string.IsNullOrWhiteSpace(tagsText))
+        {
+            return string.Empty;
+        }
+
+        var tags = tagsText
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(static value => !string.IsNullOrWhiteSpace(value))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+        return string.Join(", ", tags);
+    }
 }
 
 public sealed record ProfilesStoreValidationSnapshot(
     int ProfilesCount,
     int FavoritesCount,
+    int FarmCount,
     string FavoritesFilePath,
+    string FarmFilePath,
+    string TagsFilePath,
     string CacheFilePath);

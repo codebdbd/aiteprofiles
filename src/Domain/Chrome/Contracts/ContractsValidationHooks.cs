@@ -60,6 +60,7 @@ public static class ContractsValidationHooks
     {
         var expectedOwn = new[]
         {
+            nameof(IBrowserLaunchActions.OpenUrlsInProfile),
             nameof(IBrowserLaunchActions.OpenProfilePicker),
             nameof(IBrowserLaunchActions.OpenGmail),
             nameof(IBrowserLaunchActions.OpenGoogleDrive),

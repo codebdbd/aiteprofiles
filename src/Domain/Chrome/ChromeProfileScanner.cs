@@ -274,6 +274,12 @@ public sealed class ChromeProfileScanner : IProfileScanner
             tempPath = Path.Combine(Path.GetTempPath(), $"aite_ldb_{Guid.NewGuid():N}.tmp");
             File.Copy(dbPath, tempPath, overwrite: true);
 
+            // Verify copy completed before proceeding
+            if (!File.Exists(tempPath))
+            {
+                return null;
+            }
+
             using var connection = new SqliteConnection($"Data Source={tempPath};Mode=ReadOnly;Pooling=False");
             connection.Open();
 
@@ -282,21 +288,29 @@ public sealed class ChromeProfileScanner : IProfileScanner
             var scalar = command.ExecuteScalar();
             return Convert.ToInt32(scalar);
         }
-        catch
+        catch (Exception ex)
         {
+            // Suppress diagnostic details; only log that password count failed
+            // Do not expose database path or SQL errors
+            System.Diagnostics.Debug.WriteLine($"Password count unavailable: {ex.GetType().Name}");
             return null;
         }
         finally
         {
-            if (!string.IsNullOrWhiteSpace(tempPath))
+            if (!string.IsNullOrWhiteSpace(tempPath) && File.Exists(tempPath))
             {
-                try
+                for (int i = 0; i < 2; i++)
                 {
-                    File.Delete(tempPath);
-                }
-                catch
-                {
-                    // best-effort cleanup parity with Python temp cleanup path
+                    try
+                    {
+                        File.Delete(tempPath);
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"Temp cleanup failed: {ex.GetType().Name}");
+                        System.Threading.Thread.Sleep(75);
+                    }
                 }
             }
         }

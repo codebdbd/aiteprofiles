@@ -338,11 +338,18 @@ public sealed class TrayIconService : IDisposable
 
     private static void OpenExternal(string target)
     {
-        Process.Start(new ProcessStartInfo
+        try
         {
-            FileName = target,
-            UseShellExecute = true,
-        });
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = target,
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"External process start failed: {ex.GetType().Name}");
+        }
     }
 
     private void DisposeNativeHandles()
