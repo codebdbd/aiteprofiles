@@ -25,6 +25,8 @@ public static class AppConfig
 
     public const string PipeName = @"\\.\pipe\AiteChrome";
     public const string MutexName = @"Global\AiteChrome_SingleInstance";
+    public const string GlobalShowHotkey = "Ctrl+Shift+4";
+    public const string GlobalShowHotkeyDisplay = "Ctrl+Shift+4";
 
     public static readonly string LogFile = Path.Combine(AppDataDir, "app.log");
     public static readonly string TokenFile = Path.Combine(AppDataDir, "api_token.txt");

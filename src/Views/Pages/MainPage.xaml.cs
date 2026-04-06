@@ -74,6 +74,7 @@ public sealed partial class MainPage : Page
 
     private async void ShowDialog(string title, string message)
     {
+        var previouslyFocused = FocusManager.GetFocusedElement(XamlRoot) as UIElement;
         var dialog = new ContentDialog
         {
             Title = title,
@@ -83,6 +84,7 @@ public sealed partial class MainPage : Page
         };
 
         _ = await dialog.ShowAsync();
+        RestoreFocus(previouslyFocused);
     }
 
     private void HandleHideWindowRequested()
@@ -227,6 +229,77 @@ public sealed partial class MainPage : Page
     private void ProfilesListKeyDown(object sender, KeyRoutedEventArgs e)
     {
         _ = sender;
+        if (!IsControlPressed())
+        {
+            if (e.Key == VirtualKey.F)
+            {
+                e.Handled = true;
+                ExecuteCommand(ViewModel.ToggleFavoriteForSelectionCommand, sender, e);
+                return;
+            }
+
+            if (e.Key == VirtualKey.G)
+            {
+                if (ProfilesListView.SelectedItem is ProfileListItemViewModel currentFarm)
+                {
+                    e.Handled = true;
+                    ViewModel.ToggleFarmForItem(currentFarm);
+                }
+
+                return;
+            }
+
+            if (e.Key == VirtualKey.T)
+            {
+                if (ProfilesListView.SelectedItem is ProfileListItemViewModel currentTags)
+                {
+                    e.Handled = true;
+                    _ = OpenTagsDialogForItemAsync(currentTags);
+                }
+
+                return;
+            }
+        }
+
+        if (e.Key == Windows.System.VirtualKey.Space)
+        {
+            if (ProfilesListView.SelectedItem is ProfileListItemViewModel current)
+            {
+                e.Handled = true;
+
+                if (ProfilesListView.SelectedItems.Contains(current))
+                {
+                    ProfilesListView.SelectedItems.Remove(current);
+                }
+                else
+                {
+                    ProfilesListView.SelectedItems.Add(current);
+                }
+            }
+
+            return;
+        }
+
+        if (IsControlPressed() && e.Key == Windows.System.VirtualKey.A)
+        {
+            e.Handled = true;
+            ProfilesListView.SelectedItems.Clear();
+            foreach (var item in ProfilesListView.Items.OfType<ProfileListItemViewModel>())
+            {
+                ProfilesListView.SelectedItems.Add(item);
+            }
+
+            return;
+        }
+
+        if (e.Key == Windows.System.VirtualKey.Escape && ProfilesListView.SelectedItems.Count > 0)
+        {
+            e.Handled = true;
+            ProfilesListView.SelectedItems.Clear();
+            UpdateSelectAllProfilesCheckBoxState();
+            return;
+        }
+
         if (e.Key != Windows.System.VirtualKey.Enter)
         {
             return;
@@ -302,57 +375,6 @@ public sealed partial class MainPage : Page
         MenuManageCategories.IsEnabled = hasSelection;
     }
 
-    private void PageKeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        _ = sender;
-        if (e.Key == VirtualKey.F5)
-        {
-            e.Handled = true;
-            ExecuteCommand(ViewModel.RefreshCommand, sender, e);
-            return;
-        }
-
-        if (e.Key == VirtualKey.Escape)
-        {
-            e.Handled = true;
-            ExecuteCommand(ViewModel.EscapeActionCommand, sender, e);
-            return;
-        }
-
-        if (!IsControlPressed())
-        {
-            return;
-        }
-
-        if (e.Key == VirtualKey.F)
-        {
-            e.Handled = true;
-            _ = SearchBox.Focus(FocusState.Programmatic);
-            SearchBox.SelectAll();
-            return;
-        }
-
-        if (e.Key == VirtualKey.C)
-        {
-            e.Handled = true;
-            ExecuteCommand(ViewModel.CopyEmailCommand, sender, e);
-            return;
-        }
-
-        if (e.Key == VirtualKey.V && TerminalInputBox.FocusState != FocusState.Unfocused)
-        {
-            e.Handled = true;
-            _ = ImportFromClipboardAsync();
-            return;
-        }
-
-        if (e.Key == VirtualKey.O)
-        {
-            e.Handled = true;
-            ExecuteCommand(ViewModel.OpenSelectedFolderCommand, sender, e);
-        }
-    }
-
     private void FavoriteClicked(object sender, RoutedEventArgs e)
     {
         _ = e;
@@ -408,6 +430,12 @@ public sealed partial class MainPage : Page
             return;
         }
 
+        await OpenTagsDialogForItemAsync(item);
+    }
+
+    private async Task OpenTagsDialogForItemAsync(ProfileListItemViewModel item)
+    {
+        var previouslyFocused = FocusManager.GetFocusedElement(XamlRoot) as UIElement;
         var inputBox = new TextBox
         {
             Text = item.TagsText,
@@ -428,10 +456,12 @@ public sealed partial class MainPage : Page
         var result = await dialog.ShowAsync();
         if (result != ContentDialogResult.Primary)
         {
+            RestoreFocus(previouslyFocused);
             return;
         }
 
         ViewModel.SetTagsForItem(item, inputBox.Text);
+        RestoreFocus(previouslyFocused);
     }
 
     private void TerminalTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
@@ -484,7 +514,7 @@ public sealed partial class MainPage : Page
     private void TerminalInputKeyDown(object sender, KeyRoutedEventArgs e)
     {
         _ = sender;
-        if (!IsControlPressed() || e.Key != VirtualKey.V)
+        if (!IsControlPressed() || e.Key != VirtualKey.V || !IsShiftPressed())
         {
             return;
         }
@@ -740,10 +770,81 @@ public sealed partial class MainPage : Page
 
     private void StartLaunchClicked(object sender, RoutedEventArgs e) => ExecuteCommand(ViewModel.StartLaunchCommand, sender, e);
 
+    private void RefreshAcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        _ = sender;
+        args.Handled = true;
+        ExecuteCommand(ViewModel.RefreshCommand);
+    }
+
+    private void SearchAcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        _ = sender;
+        args.Handled = true;
+        _ = SearchBox.Focus(FocusState.Programmatic);
+        SearchBox.SelectAll();
+    }
+
+    private void EscapeAcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        _ = sender;
+        if (IsTextInputFocused())
+        {
+            return;
+        }
+
+        args.Handled = true;
+        ExecuteCommand(ViewModel.EscapeActionCommand);
+    }
+
+    private void OpenFolderAcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        _ = sender;
+        if (IsTextInputFocused())
+        {
+            return;
+        }
+
+        args.Handled = true;
+        ExecuteCommand(ViewModel.OpenSelectedFolderCommand);
+    }
+
+    private void CopyEmailAcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        _ = sender;
+        if (IsTextInputFocused())
+        {
+            return;
+        }
+
+        args.Handled = true;
+        ExecuteCommand(ViewModel.CopyEmailCommand);
+    }
+
+    private void ImportSnippetsAcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        _ = sender;
+        if (TerminalInputBox.FocusState == FocusState.Unfocused)
+        {
+            return;
+        }
+
+        args.Handled = true;
+        _ = ImportFromClipboardAsync();
+    }
+
     private static void ExecuteCommand(System.Windows.Input.ICommand command, object sender, RoutedEventArgs e)
     {
         _ = sender;
         _ = e;
+        if (command.CanExecute(null))
+        {
+            command.Execute(null);
+        }
+    }
+
+    private static void ExecuteCommand(System.Windows.Input.ICommand command)
+    {
         if (command.CanExecute(null))
         {
             command.Execute(null);
@@ -766,6 +867,19 @@ public sealed partial class MainPage : Page
         return (state & CoreVirtualKeyStates.Down) == CoreVirtualKeyStates.Down;
     }
 
+    private static bool IsShiftPressed()
+    {
+        var state = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift);
+        return (state & CoreVirtualKeyStates.Down) == CoreVirtualKeyStates.Down;
+    }
+
+    private bool IsTextInputFocused()
+    {
+        var focused = FocusManager.GetFocusedElement(XamlRoot) as DependencyObject;
+        return FindAncestor<TextBox>(focused) is not null ||
+               FindAncestor<AutoSuggestBox>(focused) is not null;
+    }
+
     private static T? FindAncestor<T>(DependencyObject? source) where T : DependencyObject
     {
         var current = source;
@@ -782,6 +896,16 @@ public sealed partial class MainPage : Page
         return null;
     }
 
+    private static void RestoreFocus(UIElement? target)
+    {
+        if (target is null)
+        {
+            return;
+        }
+
+        _ = target.Focus(FocusState.Programmatic);
+    }
+
     private nint GetMainWindowHwnd()
     {
         if (App.Services.GetService<MainWindow>() is not MainWindow window)
@@ -794,6 +918,7 @@ public sealed partial class MainPage : Page
 
     private async Task ShowDialogAsync(string title, string message)
     {
+        var previouslyFocused = FocusManager.GetFocusedElement(XamlRoot) as UIElement;
         var dialog = new ContentDialog
         {
             Title = title,
@@ -803,6 +928,7 @@ public sealed partial class MainPage : Page
         };
 
         _ = await dialog.ShowAsync();
+        RestoreFocus(previouslyFocused);
     }
 
     private async Task OpenSnippetEditorAsync(Snippet? initialSnippet, Snippet? originalSnippet)

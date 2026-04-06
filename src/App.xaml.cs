@@ -150,10 +150,10 @@ public partial class App : Microsoft.UI.Xaml.Application
             onShowRequested: () => window.DispatcherQueue.TryEnqueue(window.ToggleFromSignal));
         if (!started)
         {
-            _logger.LogWarning("Global hotkey Alt+4 is unavailable.");
+            _logger.LogWarning("Global hotkey {Hotkey} is unavailable.", AppConfig.GlobalShowHotkeyDisplay);
             NativeMessageBox.ShowWarning(
                 AppConfig.AppName,
-                "Global hotkey Alt+4 could not be registered.\nIt may already be in use by another application.");
+                $"Global hotkey {AppConfig.GlobalShowHotkeyDisplay} could not be registered.\nIt may already be in use by another application.");
         }
     }
 

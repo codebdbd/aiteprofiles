@@ -7,8 +7,15 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:components="using:AiteProfiles.Views.Components"
     xmlns:viewModels="using:AiteProfiles.ViewModels"
-    mc:Ignorable="d"
-    KeyDown="PageKeyDown">
+    mc:Ignorable="d">
+    <Page.KeyboardAccelerators>
+        <KeyboardAccelerator Key="F5" Invoked="RefreshAcceleratorInvoked" />
+        <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="SearchAcceleratorInvoked" />
+        <KeyboardAccelerator Key="Escape" Invoked="EscapeAcceleratorInvoked" />
+        <KeyboardAccelerator Key="O" Modifiers="Control" Invoked="OpenFolderAcceleratorInvoked" />
+        <KeyboardAccelerator Key="C" Modifiers="Control,Shift" Invoked="CopyEmailAcceleratorInvoked" />
+        <KeyboardAccelerator Key="V" Modifiers="Control,Shift" Invoked="ImportSnippetsAcceleratorInvoked" />
+    </Page.KeyboardAccelerators>
 
     <Grid Padding="12"
           Background="#191919"
@@ -43,8 +50,7 @@
                             QuerySubmitted="TerminalQuerySubmitted"
                             SuggestionChosen="TerminalSuggestionChosen"
                             TextChanged="TerminalTextChanged"
-                            MinHeight="32"
-                            TabIndex="0">
+                            MinHeight="32">
                 <AutoSuggestBox.ItemTemplate>
                     <DataTemplate>
                         <Grid Padding="6,3">
@@ -78,8 +84,7 @@
                           MinWidth="36"
                           MinHeight="32"
                           Background="{StaticResource PanelBackdropBaseBrush}"
-                          BorderBrush="{StaticResource BorderSoftBrush}"
-                          TabIndex="1">
+                          BorderBrush="{StaticResource BorderSoftBrush}">
                 <FontIcon x:Name="TerminalRememberIcon"
                           Glyph="&#xE785;"
                           FontFamily="Segoe MDL2 Assets" />
@@ -95,8 +100,7 @@
                           MinWidth="36"
                           MinHeight="32"
                           Background="{StaticResource PanelBackdropBaseBrush}"
-                          BorderBrush="{StaticResource BorderSoftBrush}"
-                          TabIndex="2">
+                          BorderBrush="{StaticResource BorderSoftBrush}">
                 <FontIcon x:Name="RotationToggleIcon"
                           Glyph="&#xE8D4;"
                           FontFamily="Segoe MDL2 Assets" />
@@ -105,8 +109,7 @@
             <Button Grid.Column="3"
                     MinWidth="36"
                     MinHeight="32"
-                    Margin="0"
-                    TabIndex="3">
+                    Margin="0">
                 <Button.Content>
                     <FontIcon Glyph="&#xE713;"
                               FontFamily="Segoe MDL2 Assets" />
@@ -255,8 +258,7 @@
                          x:Name="SearchBox"
                          Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                          PlaceholderText="{Binding SearchPlaceholder, Mode=OneWay}"
-                         MinHeight="32"
-                         TabIndex="4" />
+                         MinHeight="32" />
             </Grid>
 
             <Border Grid.Row="1"
@@ -277,7 +279,7 @@
                     <Button Grid.Column="0"
                             x:Name="SelectAllProfilesButton"
                             Click="SelectAllProfilesClicked"
-                            IsTabStop="False"
+                            IsTabStop="True"
                             Padding="0"
                             Margin="0"
                             MinWidth="24"
@@ -389,113 +391,12 @@
             </ListView.ItemContainerTransitions>
             <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem">
-                    <Setter Property="HorizontalAlignment" Value="Stretch" />
                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                    <Setter Property="VerticalContentAlignment" Value="Stretch" />
                     <Setter Property="Height" Value="72" />
                     <Setter Property="Margin" Value="0" />
                     <Setter Property="Padding" Value="0" />
                     <Setter Property="Background" Value="Transparent" />
                     <Setter Property="Foreground" Value="#FFFFFF" />
-                    <Setter Property="UseSystemFocusVisuals" Value="False" />
-                    <Setter Property="Template">
-                        <Setter.Value>
-                            <ControlTemplate TargetType="ListViewItem">
-                                <Grid x:Name="RootGrid"
-                                      Background="Transparent">
-                                    <Border x:Name="ItemBackground"
-                                            Background="Transparent" />
-
-                                    <ContentPresenter x:Name="ItemContentPresenter"
-                                                      Content="{TemplateBinding Content}"
-                                                      ContentTemplate="{TemplateBinding ContentTemplate}"
-                                                      HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                                      VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
-
-                                    <VisualStateManager.VisualStateGroups>
-                                        <VisualStateGroup x:Name="CommonStates">
-                                            <VisualState x:Name="Normal" />
-                                            <VisualState x:Name="PointerOver">
-                                                <Storyboard>
-                                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ItemBackground"
-                                                                                   Storyboard.TargetProperty="Background">
-                                                        <DiscreteObjectKeyFrame KeyTime="0"
-                                                                                Value="#3A3A3A" />
-                                                    </ObjectAnimationUsingKeyFrames>
-                                                </Storyboard>
-                                            </VisualState>
-                                            <VisualState x:Name="Pressed">
-                                                <Storyboard>
-                                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ItemBackground"
-                                                                                   Storyboard.TargetProperty="Background">
-                                                        <DiscreteObjectKeyFrame KeyTime="0"
-                                                                                Value="#404040" />
-                                                    </ObjectAnimationUsingKeyFrames>
-                                                </Storyboard>
-                                            </VisualState>
-                                            <VisualState x:Name="PointerOverPressed">
-                                                <Storyboard>
-                                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ItemBackground"
-                                                                                   Storyboard.TargetProperty="Background">
-                                                        <DiscreteObjectKeyFrame KeyTime="0"
-                                                                                Value="#404040" />
-                                                    </ObjectAnimationUsingKeyFrames>
-                                                </Storyboard>
-                                            </VisualState>
-                                            <VisualState x:Name="Disabled">
-                                                <Storyboard>
-                                                    <DoubleAnimation Storyboard.TargetName="RootGrid"
-                                                                     Storyboard.TargetProperty="Opacity"
-                                                                     To="0.5"
-                                                                     Duration="0" />
-                                                </Storyboard>
-                                            </VisualState>
-                                        </VisualStateGroup>
-
-                                        <VisualStateGroup x:Name="SelectionStates">
-                                            <VisualState x:Name="Unselected" />
-                                            <VisualState x:Name="Selected">
-                                                <Storyboard>
-                                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ItemBackground"
-                                                                                   Storyboard.TargetProperty="Background">
-                                                        <DiscreteObjectKeyFrame KeyTime="0"
-                                                                                Value="#444444" />
-                                                    </ObjectAnimationUsingKeyFrames>
-                                                </Storyboard>
-                                            </VisualState>
-                                            <VisualState x:Name="SelectedUnfocused">
-                                                <Storyboard>
-                                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ItemBackground"
-                                                                                   Storyboard.TargetProperty="Background">
-                                                        <DiscreteObjectKeyFrame KeyTime="0"
-                                                                                Value="#444444" />
-                                                    </ObjectAnimationUsingKeyFrames>
-                                                </Storyboard>
-                                            </VisualState>
-                                            <VisualState x:Name="SelectedPointerOver">
-                                                <Storyboard>
-                                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ItemBackground"
-                                                                                   Storyboard.TargetProperty="Background">
-                                                        <DiscreteObjectKeyFrame KeyTime="0"
-                                                                                Value="#4A4A4A" />
-                                                    </ObjectAnimationUsingKeyFrames>
-                                                </Storyboard>
-                                            </VisualState>
-                                            <VisualState x:Name="SelectedPressed">
-                                                <Storyboard>
-                                                    <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ItemBackground"
-                                                                                   Storyboard.TargetProperty="Background">
-                                                        <DiscreteObjectKeyFrame KeyTime="0"
-                                                                                Value="#4A4A4A" />
-                                                    </ObjectAnimationUsingKeyFrames>
-                                                </Storyboard>
-                                            </VisualState>
-                                        </VisualStateGroup>
-                                    </VisualStateManager.VisualStateGroups>
-                                </Grid>
-                            </ControlTemplate>
-                        </Setter.Value>
-                    </Setter>
                 </Style>
             </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
@@ -652,7 +553,7 @@
                                     MinHeight="28"
                                     Padding="0"
                                     Margin="0"
-                                    IsTabStop="False"
+                                    IsTabStop="True"
                                     Background="{Binding FavoriteButtonBackground}"
                                     BorderBrush="{StaticResource BorderSoftBrush}"
                                     Click="FavoriteCategoryClicked"
@@ -665,7 +566,7 @@
                                     MinHeight="28"
                                     Padding="0"
                                     Margin="0"
-                                    IsTabStop="False"
+                                    IsTabStop="True"
                                     Background="{Binding FarmButtonBackground}"
                                     BorderBrush="{StaticResource BorderSoftBrush}"
                                     Click="FarmCategoryClicked"
@@ -678,7 +579,7 @@
                                     MinHeight="28"
                                     Padding="0"
                                     Margin="0"
-                                    IsTabStop="False"
+                                    IsTabStop="True"
                                     BorderBrush="{StaticResource BorderSoftBrush}"
                                     Click="TagsClicked"
                                     Tag="{Binding}">
