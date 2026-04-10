@@ -91,9 +91,9 @@ public sealed class RefreshController : IDisposable
             {
                 await Task.WhenAny(task, Task.Delay(waitMs)).ConfigureAwait(false);
             }
-            catch
+            catch (Exception ex)
             {
-                // best-effort parity with Python shutdown behavior
+                _logger.LogDebug(ex, "Refresh shutdown wait failed");
             }
         }
 
@@ -146,13 +146,6 @@ public sealed class RefreshController : IDisposable
         }
 
         _disposed = true;
-        try
-        {
-            ShutdownAsync().GetAwaiter().GetResult();
-        }
-        catch
-        {
-            // best-effort cleanup
-        }
+        Cleanup(emitBusyChanged: false);
     }
 }

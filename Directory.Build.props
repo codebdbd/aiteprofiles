@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup Condition="'$(MSBuildProjectName)'=='AiteProfiles.Tests'">
+    <MSBuildProjectExtensionsPath>$(MSBuildThisFileDirectory)artifacts\AiteProfiles.Tests\obj\</MSBuildProjectExtensionsPath>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)artifacts\AiteProfiles.Tests\obj\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(MSBuildThisFileDirectory)artifacts\AiteProfiles.Tests\bin\</BaseOutputPath>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(MSBuildProjectName)'=='AiteProfiles.ParitySmoke'">
+    <MSBuildProjectExtensionsPath>$(MSBuildThisFileDirectory)artifacts\AiteProfiles.ParitySmoke\obj\</MSBuildProjectExtensionsPath>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)artifacts\AiteProfiles.ParitySmoke\obj\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(MSBuildThisFileDirectory)artifacts\AiteProfiles.ParitySmoke\bin\</BaseOutputPath>
+  </PropertyGroup>
+</Project>

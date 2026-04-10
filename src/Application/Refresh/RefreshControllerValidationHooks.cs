@@ -34,7 +34,7 @@ public static class RefreshControllerValidationHooks
             controller.Refreshed += _ => refreshed++;
             controller.Failed += _ => failed++;
 
-            var started = controller.Start(initial: true);
+            var started = controller.Start(initial: false);
             if (!started)
             {
                 throw new InvalidOperationException("Refresh start should succeed.");

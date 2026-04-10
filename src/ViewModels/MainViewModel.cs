@@ -113,6 +113,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             if (SetProperty(ref _rotationEnabled, value))
             {
                 _rotationStateService.SetEnabled(value);
+                if (value)
+                {
+                    PersistRotationOrderSnapshot();
+                }
                 StartLaunchCommand.NotifyCanExecuteChanged();
             }
         }
@@ -188,6 +192,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         source = _lastSortColumn switch
         {
             2 => SortByTime(source),
+            4 => SortByProfile(source),
             _ => SortByEmail(source),
         };
 
@@ -296,6 +301,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 defaultAction: static (chrome, folder) => chrome.OpenProfileInChrome(folder));
             if (launched)
             {
+                PersistRotationOrderSnapshot();
                 _rotationStateService.SetLastProfileKey(BuildKey(nextProfile.Folder, nextProfile.Path));
             }
 
@@ -787,7 +793,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return null;
         }
 
-        var visible = FilteredProfiles.ToList();
+        var visible = BuildRotationSequence();
+        if (visible.Count == 0)
+        {
+            return null;
+        }
+
         var lastProfileKey = _rotationStateService.GetLastProfileKey();
         if (!string.IsNullOrWhiteSpace(lastProfileKey))
         {
@@ -811,6 +822,62 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         return visible[0];
+    }
+
+    private List<ProfileListItemViewModel> BuildRotationSequence()
+    {
+        var visible = FilteredProfiles.ToList();
+        if (visible.Count == 0)
+        {
+            return [];
+        }
+
+        var visibleByKey = visible.ToDictionary(
+            profile => BuildKey(profile.Folder, profile.Path),
+            StringComparer.Ordinal);
+        var ordered = new List<ProfileListItemViewModel>(visible.Count);
+        var seenKeys = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var key in _rotationStateService.GetRotationOrder())
+        {
+            if (visibleByKey.TryGetValue(key, out var profile) && seenKeys.Add(key))
+            {
+                ordered.Add(profile);
+            }
+        }
+
+        foreach (var profile in visible)
+        {
+            var key = BuildKey(profile.Folder, profile.Path);
+            if (seenKeys.Add(key))
+            {
+                ordered.Add(profile);
+            }
+        }
+
+        var normalizedOrder = ordered
+            .Select(profile => BuildKey(profile.Folder, profile.Path))
+            .ToArray();
+        var savedOrder = _rotationStateService.GetRotationOrder();
+        if (!savedOrder.SequenceEqual(normalizedOrder, StringComparer.Ordinal))
+        {
+            _rotationStateService.SetRotationOrder(normalizedOrder);
+        }
+
+        return ordered;
+    }
+
+    private void PersistRotationOrderSnapshot()
+    {
+        if (FilteredProfiles.Count == 0)
+        {
+            return;
+        }
+
+        var visibleOrder = FilteredProfiles
+            .Select(profile => BuildKey(profile.Folder, profile.Path))
+            .ToArray();
+        _rotationStateService.SetRotationOrder(visibleOrder);
     }
 
     private List<ProfileListItemViewModel> GetProfilesForAction()

@@ -2,12 +2,23 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
-    <RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <UseRidGraph>true</UseRidGraph>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin\**;obj\**;bin_alt\**;obj_alt\**;..\..\artifacts\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\AiteProfiles.csproj" />
+    <Reference Include="AiteProfiles">
+      <HintPath>..\..\src\bin\$(Configuration)\net8.0-windows10.0.19041.0\AiteProfiles.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
   </ItemGroup>
+
+  <Target Name="BuildAiteProfilesForSmoke" BeforeTargets="ResolveReferences">
+    <MSBuild Projects="..\..\src\AiteProfiles.csproj"
+             Targets="Build"
+             Properties="Configuration=$(Configuration);AiteProfilesDisableWindowsAppSdkBootstrap=true" />
+  </Target>
 </Project>

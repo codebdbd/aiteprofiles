@@ -206,24 +206,15 @@ public sealed class SingleInstanceService : IDisposable
         {
             _pipeCts?.Cancel();
         }
-        catch
+        catch (Exception ex)
         {
-            // best effort
-        }
-
-        try
-        {
-            if (_pipeTask is not null)
-            {
-                _pipeTask.Wait(TimeSpan.FromSeconds(1));
-            }
-        }
-        catch
-        {
-            // best effort
+            _logger.LogDebug(ex, "Failed to cancel pipe token source during dispose.");
         }
 
         _pipeCts?.Dispose();
+        _pipeCts = null;
+        _pipeTask = null;
+        _activePipeName = null;
 
         if (_mutex is not null)
         {
@@ -234,12 +225,14 @@ public sealed class SingleInstanceService : IDisposable
                     _mutex.ReleaseMutex();
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // best effort
+                _logger.LogDebug(ex, "Failed to release single-instance mutex.");
             }
 
             _mutex.Dispose();
+            _mutex = null;
+            _ownsMutex = false;
         }
     }
 }

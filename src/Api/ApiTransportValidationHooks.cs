@@ -37,7 +37,9 @@ public static class ApiTransportValidationHooks
             }
 
             using var client = new HttpClient();
-            var health = await client.GetAsync($"http://127.0.0.1:{testPort}/health").ConfigureAwait(false);
+            var healthRequest = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{testPort}/health");
+            healthRequest.Headers.Add("X-Token", token);
+            var health = await client.SendAsync(healthRequest).ConfigureAwait(false);
             EnsureStatusCode(health.StatusCode, HttpStatusCode.OK, "/health");
 
             var unauthorized = await client.GetAsync($"http://127.0.0.1:{testPort}/profiles").ConfigureAwait(false);

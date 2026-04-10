@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 
@@ -180,9 +181,9 @@ public sealed class ProcessRunner : IProcessRunner
         {
             _ = Process.Start(processStartInfo);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or SystemException)
         {
-            System.Diagnostics.Debug.WriteLine($"Process start failed: {ex.GetType().Name}");
+            throw new InvalidOperationException($"Failed to start process '{fileName}'.", ex);
         }
     }
 
@@ -198,9 +199,9 @@ public sealed class ProcessRunner : IProcessRunner
         {
             _ = Process.Start(processStartInfo);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or SystemException)
         {
-            System.Diagnostics.Debug.WriteLine($"Shell process start failed: {ex.GetType().Name}");
+            throw new InvalidOperationException($"Failed to open '{targetPath}'.", ex);
         }
     }
 }

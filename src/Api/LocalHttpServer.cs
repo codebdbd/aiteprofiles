@@ -14,11 +14,13 @@ namespace AiteProfiles.Api;
 public sealed class LocalHttpServer
 {
     private const int MaxBodyBytes = 64 * 1024;
+    private const int MaxConcurrentRequests = 16;
 
     private readonly ProfilesApiService _apiService;
     private readonly ILogger<LocalHttpServer> _logger;
     private readonly string _token;
     private readonly HashSet<string> _allowedOrigins;
+    private readonly SemaphoreSlim _requestThrottle = new(MaxConcurrentRequests, MaxConcurrentRequests);
     private HttpListener? _listener;
     private Task? _serverTask;
     private CancellationTokenSource? _cts;
@@ -71,6 +73,7 @@ public sealed class LocalHttpServer
 
     public void Stop(TimeSpan? timeout = null)
     {
+        _ = timeout;
         var listener = _listener;
         var task = _serverTask;
         var cts = _cts;
@@ -98,15 +101,17 @@ public sealed class LocalHttpServer
 
         if (task is not null)
         {
-            var waitFor = timeout ?? TimeSpan.FromSeconds(3);
-            try
-            {
-                task.Wait(waitFor);
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Task wait failed: {ex.GetType().Name}");
-            }
+            _ = task.ContinueWith(
+                continuation =>
+                {
+                    if (continuation.IsFaulted)
+                    {
+                        _logger.LogDebug(continuation.Exception, "HTTP server loop finished with error while stopping.");
+                    }
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
         }
     }
 
@@ -128,7 +133,38 @@ public sealed class LocalHttpServer
                 break;
             }
 
-            _ = Task.Run(() => HandleContext(context), CancellationToken.None);
+            _ = ProcessContextAsync(context, cancellationToken);
+        }
+    }
+
+    private async Task ProcessContextAsync(HttpListenerContext context, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _requestThrottle.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            try
+            {
+                context.Response.StatusCode = (int)HttpStatusCode.ServiceUnavailable;
+                context.Response.OutputStream.Close();
+            }
+            catch
+            {
+                // ignore during shutdown
+            }
+
+            return;
+        }
+
+        try
+        {
+            HandleContext(context);
+        }
+        finally
+        {
+            _requestThrottle.Release();
         }
     }
 
@@ -242,7 +278,8 @@ public sealed class LocalHttpServer
         }
         catch (JsonException ex)
         {
-            WriteJson(response, request, (int)HttpStatusCode.BadRequest, ApiResult.Error($"Invalid JSON: {ex.Message}"));
+            _logger.LogDebug(ex, "Invalid JSON payload");
+            WriteJson(response, request, (int)HttpStatusCode.BadRequest, ApiResult.Error("Invalid JSON payload"));
             return;
         }
         catch (ArgumentException ex)
@@ -259,7 +296,8 @@ public sealed class LocalHttpServer
         }
         catch (Exception ex)
         {
-            WriteJson(response, request, (int)HttpStatusCode.BadRequest, ApiResult.Error($"Invalid JSON: {ex.Message}"));
+            _logger.LogDebug(ex, "Failed to parse request JSON");
+            WriteJson(response, request, (int)HttpStatusCode.BadRequest, ApiResult.Error("Invalid JSON payload"));
             return;
         }
 

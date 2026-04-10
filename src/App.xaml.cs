@@ -235,7 +235,6 @@ public partial class App : Microsoft.UI.Xaml.Application
         try
         {
             _singleInstanceService?.RequestPipeStop(AppConfig.PipeName);
-            _singleInstanceService?.StopPipeServerAsync(TimeSpan.FromSeconds(1)).GetAwaiter().GetResult();
         }
         catch (Exception ex)
         {
