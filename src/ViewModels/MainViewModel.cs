@@ -197,6 +197,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         };
 
         var sorted = source.ToList();
+        NormalizeFlagSelectionToVisibleScope(sorted);
         ReplaceFilteredCollection(sorted);
         ReconcileSelection();
     }
@@ -882,6 +883,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private List<ProfileListItemViewModel> GetProfilesForAction()
     {
+        var flagged = FilteredProfiles
+            .Where(static item => item.IsSelected)
+            .Distinct()
+            .ToList();
+        if (flagged.Count > 0)
+        {
+            return flagged;
+        }
+
         if (_selectedProfiles.Count > 0)
         {
             return [.. _selectedProfiles];
@@ -889,6 +899,21 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         var current = GetCurrentProfile();
         return current is null ? [] : [current];
+    }
+
+    private void NormalizeFlagSelectionToVisibleScope(IReadOnlyList<ProfileListItemViewModel> visibleItems)
+    {
+        var visibleKeys = visibleItems
+            .Select(static item => BuildKey(item.Folder, item.Path))
+            .ToHashSet(StringComparer.Ordinal);
+
+        foreach (var item in _allProfiles)
+        {
+            if (!visibleKeys.Contains(BuildKey(item.Folder, item.Path)))
+            {
+                item.IsSelected = false;
+            }
+        }
     }
 
     private ProfileListItemViewModel? GetCurrentProfile()

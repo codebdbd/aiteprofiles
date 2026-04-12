@@ -2,6 +2,7 @@ using AiteProfiles.Core.Configuration;
 using AiteProfiles.Models;
 using AiteProfiles.ViewModels;
 using AiteProfiles.Views.Components;
+using CommunityToolkit.WinUI.UI.Controls;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -9,6 +10,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using System;
 using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -28,12 +30,20 @@ public sealed partial class MainPage : Page
     public FrameworkElement DragRegionHostElement => DragRegionHost;
     private Task? _terminalLoadTask;
     private bool _updatingSelectAllProfilesCheckBox;
+    private CheckBox? _selectAllProfilesCheckBox;
+    private readonly HashSet<DataGridRow> _realizedProfileRows = [];
+    private readonly HashSet<DataGridRow> _hoveredProfileRows = [];
+    private readonly SolidColorBrush _profilesRowIdleBrush = new(ParseColor("#00000000"));
+    private readonly SolidColorBrush _profilesRowHoverBrush = new(ParseColor("#14FFFFFF"));
+    private readonly SolidColorBrush _profilesRowSelectedBrush = new(ParseColor("#FF2A5F8A"));
 
     public MainPage()
     {
         this.InitializeComponent();
         ViewModel = App.Services.GetRequiredService<MainViewModel>();
         this.DataContext = ViewModel;
+        ViewModel.FilteredProfiles.CollectionChanged += HandleFilteredProfilesCollectionChanged;
+        ConfigureProfilesGridAppearance();
 
         ViewModel.DialogRequested += ShowDialog;
         ViewModel.HideWindowRequested += HandleHideWindowRequested;
@@ -66,6 +76,7 @@ public sealed partial class MainPage : Page
         ViewModel.InitialLoadCompleted -= HandleInitialLoadCompleted;
         ViewModel.FocusTableRequested -= FocusProfilesTable;
         ViewModel.QuickLinkPostLaunchInputRequested -= HandleQuickLinkPostLaunchInputRequested;
+        ViewModel.FilteredProfiles.CollectionChanged -= HandleFilteredProfilesCollectionChanged;
         if (TerminalViewModel is not null)
         {
             TerminalViewModel.DialogRequested -= ShowDialog;
@@ -103,7 +114,7 @@ public sealed partial class MainPage : Page
 
     private void FocusProfilesTable()
     {
-        if (ProfilesListView.Items.Count > 0 && ProfilesListView.SelectedItems.Count == 0)
+        if (GetProfileItems().Count > 0 && ProfilesListView.SelectedItems.Count == 0)
         {
             ProfilesListView.SelectedIndex = 0;
         }
@@ -113,50 +124,42 @@ public sealed partial class MainPage : Page
 
     private void ProfilesSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (sender is not ListView listView)
+        if (sender is not DataGrid dataGrid)
         {
             return;
         }
 
-        foreach (var item in e.RemovedItems.OfType<ProfileListItemViewModel>())
+        var flaggedItems = GetSelectedProfileItems();
+        if (flaggedItems.Count > 0)
         {
-            item.IsSelected = false;
+            ViewModel.UpdateSelection(flaggedItems);
+            UpdateSelectAllProfilesCheckBoxState();
+            RefreshRealizedProfileRowVisuals();
+            return;
         }
 
-        foreach (var item in e.AddedItems.OfType<ProfileListItemViewModel>())
-        {
-            item.IsSelected = true;
-        }
-
-        var selected = new List<ProfileListItemViewModel>();
-        foreach (var item in listView.SelectedItems.OfType<ProfileListItemViewModel>())
-        {
-            selected.Add(item);
-        }
-
-        ViewModel.UpdateSelection(selected);
+        ViewModel.UpdateSelection(dataGrid.SelectedItems.OfType<ProfileListItemViewModel>().ToList());
         UpdateSelectAllProfilesCheckBoxState();
+        RefreshRealizedProfileRowVisuals();
     }
 
     private void ProfileCheckBoxClicked(object sender, RoutedEventArgs e)
     {
         _ = e;
-        if (sender is not FrameworkElement { Tag: ProfileListItemViewModel item })
+        if (sender is not CheckBox { Tag: ProfileListItemViewModel item })
         {
             return;
         }
 
-        var isSelected = ProfilesListView.SelectedItems.Contains(item);
-        if (!isSelected)
+        if (ProfilesListView.SelectedItem is null)
         {
-            ProfilesListView.SelectedItems.Add(item);
-            return;
+            ProfilesListView.SelectedItem = item;
         }
 
-        ProfilesListView.SelectedItems.Remove(item);
+        SyncProfileSelectionState();
     }
 
-    private void SelectAllProfilesClicked(object sender, RoutedEventArgs e)
+    private void SelectAllProfilesCheckBoxClicked(object sender, RoutedEventArgs e)
     {
         _ = e;
         if (_updatingSelectAllProfilesCheckBox)
@@ -164,45 +167,50 @@ public sealed partial class MainPage : Page
             return;
         }
 
-        var totalCount = ProfilesListView.Items.Count;
-        var selectedCount = ProfilesListView.SelectedItems.Count;
-        var targetChecked = !(totalCount > 0 && selectedCount == totalCount);
-        ProfilesListView.SelectedItems.Clear();
-        if (targetChecked)
+        var items = GetProfileItems();
+        var totalCount = items.Count;
+        var selectedCount = GetSelectedProfileItems().Count;
+        var targetChecked = totalCount == 0 || selectedCount != totalCount;
+        foreach (var item in items)
         {
-            foreach (var item in ProfilesListView.Items.OfType<ProfileListItemViewModel>())
-            {
-                ProfilesListView.SelectedItems.Add(item);
-            }
+            item.IsSelected = targetChecked;
         }
 
-        UpdateSelectAllProfilesCheckBoxState();
+        if (!targetChecked)
+        {
+            ProfilesListView.SelectedItems.Clear();
+            ProfilesListView.SelectedItem = null;
+        }
+
+        SyncProfileSelectionState();
+    }
+
+    private void HandleFilteredProfilesCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+        SyncProfileSelectionState();
     }
 
     private void ProfilesListRightTapped(object sender, RightTappedRoutedEventArgs e)
     {
-        if (sender is not ListView listView)
+        if (sender is not DataGrid dataGrid)
         {
             return;
         }
 
         var source = e.OriginalSource as DependencyObject;
-        var item = FindAncestor<ListViewItem>(source);
-        if (item is null)
+        if (FindAncestor<DataGridRow>(source) is not DataGridRow row ||
+            row.DataContext is not ProfileListItemViewModel profileItem)
         {
             return;
         }
 
-        if (listView.ItemFromContainer(item) is not ProfileListItemViewModel profileItem)
+        if (!profileItem.IsSelected)
         {
-            return;
-        }
-
-        if (!item.IsSelected)
-        {
-            listView.SelectedItems.Clear();
-            listView.SelectedItem = profileItem;
+            dataGrid.SelectedItem = profileItem;
             ViewModel.UpdateSelection([profileItem]);
+            RefreshRealizedProfileRowVisuals();
         }
     }
 
@@ -210,7 +218,7 @@ public sealed partial class MainPage : Page
     {
         _ = sender;
         _ = e;
-        if (ProfilesListView.SelectedItems.Count > 1)
+        if (GetSelectedProfileItems().Count > 1)
         {
             if (ViewModel.OpenSelectedProfilesCommand.CanExecute(null))
             {
@@ -266,15 +274,8 @@ public sealed partial class MainPage : Page
             if (ProfilesListView.SelectedItem is ProfileListItemViewModel current)
             {
                 e.Handled = true;
-
-                if (ProfilesListView.SelectedItems.Contains(current))
-                {
-                    ProfilesListView.SelectedItems.Remove(current);
-                }
-                else
-                {
-                    ProfilesListView.SelectedItems.Add(current);
-                }
+                current.IsSelected = !current.IsSelected;
+                SyncProfileSelectionState();
             }
 
             return;
@@ -283,20 +284,20 @@ public sealed partial class MainPage : Page
         if (IsControlPressed() && e.Key == Windows.System.VirtualKey.A)
         {
             e.Handled = true;
-            ProfilesListView.SelectedItems.Clear();
-            foreach (var item in ProfilesListView.Items.OfType<ProfileListItemViewModel>())
+            foreach (var item in GetProfileItems())
             {
-                ProfilesListView.SelectedItems.Add(item);
+                item.IsSelected = true;
             }
+            SyncProfileSelectionState();
 
             return;
         }
 
-        if (e.Key == Windows.System.VirtualKey.Escape && ProfilesListView.SelectedItems.Count > 0)
+        if (e.Key == Windows.System.VirtualKey.Escape && GetSelectedProfileItems().Count > 0)
         {
             e.Handled = true;
-            ProfilesListView.SelectedItems.Clear();
-            UpdateSelectAllProfilesCheckBoxState();
+            ClearProfileSelections();
+            SyncProfileSelectionState();
             return;
         }
 
@@ -306,7 +307,7 @@ public sealed partial class MainPage : Page
         }
 
         e.Handled = true;
-        if (ProfilesListView.SelectedItems.Count > 1)
+        if (GetSelectedProfileItems().Count > 1)
         {
             if (ViewModel.OpenSelectedProfilesCommand.CanExecute(null))
             {
@@ -336,12 +337,141 @@ public sealed partial class MainPage : Page
         ViewModel.SetSortColumn(2);
     }
 
+    private void ProfilesListSorting(object sender, DataGridColumnEventArgs e)
+    {
+        _ = sender;
+        if (e.Column?.Tag is null)
+        {
+            return;
+        }
+
+        var sortKey = e.Column.Tag.ToString();
+        if (!int.TryParse(sortKey, out var column))
+        {
+            return;
+        }
+
+        var nextDirection = e.Column.SortDirection == DataGridSortDirection.Ascending
+            ? DataGridSortDirection.Descending
+            : DataGridSortDirection.Ascending;
+
+        ViewModel.SetSortColumn(column);
+
+        foreach (var gridColumn in ProfilesListView.Columns)
+        {
+            if (!ReferenceEquals(gridColumn, e.Column))
+            {
+                gridColumn.SortDirection = null;
+            }
+        }
+
+        e.Column.SortDirection = nextDirection;
+        RefreshRealizedProfileRowVisuals();
+    }
+
+    private void ProfilesListLoadingRow(object sender, DataGridRowEventArgs e)
+    {
+        _ = sender;
+        var row = e.Row;
+        if (_realizedProfileRows.Add(row))
+        {
+            row.PointerEntered += ProfilesRowPointerEntered;
+            row.PointerExited += ProfilesRowPointerExited;
+        }
+
+        ApplyProfileRowVisual(row);
+    }
+
+    private void ProfilesListUnloadingRow(object sender, DataGridRowEventArgs e)
+    {
+        _ = sender;
+        var row = e.Row;
+        if (_realizedProfileRows.Remove(row))
+        {
+            row.PointerEntered -= ProfilesRowPointerEntered;
+            row.PointerExited -= ProfilesRowPointerExited;
+        }
+
+        _hoveredProfileRows.Remove(row);
+    }
+
+    private void ProfilesRowPointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        _ = e;
+        if (sender is DataGridRow row)
+        {
+            _hoveredProfileRows.Add(row);
+            ApplyProfileRowVisual(row);
+        }
+    }
+
+    private void ProfilesRowPointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        _ = e;
+        if (sender is DataGridRow row)
+        {
+            _hoveredProfileRows.Remove(row);
+            ApplyProfileRowVisual(row);
+        }
+    }
+
+    private void RefreshRealizedProfileRowVisuals()
+    {
+        foreach (var row in _realizedProfileRows.ToArray())
+        {
+            ApplyProfileRowVisual(row);
+        }
+    }
+
+    private void ApplyProfileRowVisual(DataGridRow row)
+    {
+        if (row.DataContext is not ProfileListItemViewModel item)
+        {
+            row.Background = _profilesRowIdleBrush;
+            ApplyProfileCellVisuals(row, _profilesRowIdleBrush);
+            return;
+        }
+
+        var isSelected = item.IsSelected;
+        var background = isSelected
+            ? _profilesRowSelectedBrush
+            : (_hoveredProfileRows.Contains(row) ? _profilesRowHoverBrush : _profilesRowIdleBrush);
+        row.Background = background;
+        ApplyProfileCellVisuals(row, background);
+    }
+
+    private void ApplyProfileCellVisuals(DataGridRow row, Brush background)
+    {
+        foreach (var cell in FindDescendants<DataGridCell>(row))
+        {
+            cell.Background = background;
+        }
+    }
+
+    private static IEnumerable<T> FindDescendants<T>(DependencyObject root) where T : DependencyObject
+    {
+        var childCount = VisualTreeHelper.GetChildrenCount(root);
+        for (var index = 0; index < childCount; index++)
+        {
+            var child = VisualTreeHelper.GetChild(root, index);
+            if (child is T typedChild)
+            {
+                yield return typedChild;
+            }
+
+            foreach (var descendant in FindDescendants<T>(child))
+            {
+                yield return descendant;
+            }
+        }
+    }
+
     private void ContextFlyoutOpening(object sender, object e)
     {
         _ = sender;
         _ = e;
 
-        var selectedCount = ProfilesListView.SelectedItems.Count;
+        var selectedCount = GetSelectedProfileItems().Count;
         var hasSelection = selectedCount > 0;
         var isMulti = selectedCount > 1;
         var isSingle = selectedCount == 1;
@@ -701,7 +831,7 @@ public sealed partial class MainPage : Page
         _ = e;
         ViewModel.SetActiveCategory(ProfileCategoryTab.All);
         UpdateCategoryTabs(ProfileCategoryTab.All);
-        UpdateSelectAllProfilesCheckBoxState();
+        SyncProfileSelectionState();
     }
 
     private void FavoritesTabClicked(object sender, RoutedEventArgs e)
@@ -710,7 +840,7 @@ public sealed partial class MainPage : Page
         _ = e;
         ViewModel.SetActiveCategory(ProfileCategoryTab.Favorites);
         UpdateCategoryTabs(ProfileCategoryTab.Favorites);
-        UpdateSelectAllProfilesCheckBoxState();
+        SyncProfileSelectionState();
     }
 
     private void FarmTabClicked(object sender, RoutedEventArgs e)
@@ -719,7 +849,7 @@ public sealed partial class MainPage : Page
         _ = e;
         ViewModel.SetActiveCategory(ProfileCategoryTab.Farm);
         UpdateCategoryTabs(ProfileCategoryTab.Farm);
-        UpdateSelectAllProfilesCheckBoxState();
+        SyncProfileSelectionState();
     }
 
     private async void MenuManageCategoriesClicked(object sender, RoutedEventArgs e)
@@ -768,7 +898,11 @@ public sealed partial class MainPage : Page
     }
     private void MenuCreateProfileClicked(object sender, RoutedEventArgs e) => ExecuteCommand(ViewModel.OpenProfilePickerCommand, sender, e);
 
-    private void StartLaunchClicked(object sender, RoutedEventArgs e) => ExecuteCommand(ViewModel.StartLaunchCommand, sender, e);
+    private void StartLaunchClicked(object sender, RoutedEventArgs e)
+    {
+        SyncProfileSelectionState();
+        ExecuteCommand(ViewModel.StartLaunchCommand, sender, e);
+    }
 
     private void RefreshAcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
@@ -1145,39 +1279,77 @@ public sealed partial class MainPage : Page
         UpdateTerminalRememberAvailability();
     }
 
+    private void SyncProfileSelectionState()
+    {
+        ViewModel.UpdateSelection(GetSelectedProfileItems());
+        UpdateSelectAllProfilesCheckBoxState();
+        RefreshRealizedProfileRowVisuals();
+    }
+
+    private void ClearProfileSelections()
+    {
+        foreach (var item in GetProfileItems())
+        {
+            item.IsSelected = false;
+        }
+    }
+
     private void UpdateSelectAllProfilesCheckBoxState()
     {
-        if (SelectAllProfilesButton is null)
+        if (_selectAllProfilesCheckBox is null)
         {
             return;
         }
 
-        var totalCount = ProfilesListView.Items.Count;
-        var selectedCount = ProfilesListView.SelectedItems.Count;
+        var totalCount = GetProfileItems().Count;
+        var selectedCount = GetSelectedProfileItems().Count;
 
         _updatingSelectAllProfilesCheckBox = true;
-        SelectAllProfilesButton.IsEnabled = totalCount > 0;
+        _selectAllProfilesCheckBox.IsEnabled = totalCount > 0;
         if (selectedCount == 0)
         {
-            SelectAllProfilesBox.Background = ResolveBrush("PanelBackdropBaseBrush", "#00000000");
-            SelectAllProfilesBox.BorderBrush = ResolveBrush("BorderStrongBrush", "#A0A0A0");
-            SelectAllProfilesGlyph.Opacity = 0.0;
+            _selectAllProfilesCheckBox.IsChecked = false;
         }
         else if (totalCount > 0 && selectedCount == totalCount)
         {
-            SelectAllProfilesBox.Background = new SolidColorBrush(ParseColor("#4CC2FF"));
-            SelectAllProfilesBox.BorderBrush = new SolidColorBrush(ParseColor("#4CC2FF"));
-            SelectAllProfilesGlyph.Glyph = "\uE73E";
-            SelectAllProfilesGlyph.Opacity = 1.0;
+            _selectAllProfilesCheckBox.IsChecked = true;
         }
         else
         {
-            SelectAllProfilesBox.Background = new SolidColorBrush(ParseColor("#4CC2FF"));
-            SelectAllProfilesBox.BorderBrush = new SolidColorBrush(ParseColor("#4CC2FF"));
-            SelectAllProfilesGlyph.Glyph = "\uE73D";
-            SelectAllProfilesGlyph.Opacity = 1.0;
+            _selectAllProfilesCheckBox.IsChecked = null;
         }
         _updatingSelectAllProfilesCheckBox = false;
+    }
+
+    private void SelectAllProfilesCheckBoxLoaded(object sender, RoutedEventArgs e)
+    {
+        _ = e;
+        if (sender is not CheckBox checkBox)
+        {
+            return;
+        }
+
+        _selectAllProfilesCheckBox = checkBox;
+        UpdateSelectAllProfilesCheckBoxState();
+    }
+
+    private void ConfigureProfilesGridAppearance()
+    {
+        ProfilesListView.CellStyle = BuildProfilesGridCellStyle();
+    }
+
+    private static Style BuildProfilesGridCellStyle()
+    {
+        var style = new Style(typeof(DataGridCell));
+        style.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0)));
+        style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(8, 0, 8, 0)));
+        style.Setters.Add(new Setter(Control.BackgroundProperty, new SolidColorBrush(ParseColor("#00000000"))));
+        style.Setters.Add(new Setter(Control.UseSystemFocusVisualsProperty, false));
+        style.Setters.Add(new Setter(Control.FocusVisualPrimaryThicknessProperty, new Thickness(0)));
+        style.Setters.Add(new Setter(Control.FocusVisualSecondaryThicknessProperty, new Thickness(0)));
+        style.Setters.Add(new Setter(Control.FocusVisualPrimaryBrushProperty, new SolidColorBrush(ParseColor("#00000000"))));
+        style.Setters.Add(new Setter(Control.FocusVisualSecondaryBrushProperty, new SolidColorBrush(ParseColor("#00000000"))));
+        return style;
     }
 
     private void UpdateCategoryTabs(ProfileCategoryTab activeTab)
@@ -1192,5 +1364,19 @@ public sealed partial class MainPage : Page
         textBlock.FontWeight = isActive ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
         textBlock.Opacity = isActive ? 1.0 : 0.7;
         underline.Opacity = isActive ? 1.0 : 0.0;
+    }
+
+    private List<ProfileListItemViewModel> GetProfileItems()
+    {
+        return ProfilesListView.ItemsSource is IEnumerable<ProfileListItemViewModel> items
+            ? items.ToList()
+            : [];
+    }
+
+    private List<ProfileListItemViewModel> GetSelectedProfileItems()
+    {
+        return GetProfileItems()
+            .Where(static item => item.IsSelected)
+            .ToList();
     }
 }
