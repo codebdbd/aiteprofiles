@@ -1,8 +1,12 @@
 # Build artifacts
 **/bin/
 **/obj/
+**/bin_alt/
+**/obj_alt/
+artifacts/
 
 # User/local IDE files
 .vs/
 *.user
 *.suo
+.codex/
