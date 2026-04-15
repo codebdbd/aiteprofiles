@@ -71,6 +71,7 @@ public sealed partial class QuickLinkBar : UserControl
     public event RoutedEventHandler? ImportClicked;
     public event RoutedEventHandler? ExportClicked;
     public event RoutedEventHandler? RefreshClicked;
+    public event RoutedEventHandler? StartClicked;
 
     private void HandleInputKeyDown(object sender, KeyRoutedEventArgs e) => InputKeyDown?.Invoke(sender, e);
     private void HandleQuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args) => QuerySubmitted?.Invoke(sender, args);
@@ -83,6 +84,7 @@ public sealed partial class QuickLinkBar : UserControl
     private void HandleImportClicked(object sender, RoutedEventArgs e) => ImportClicked?.Invoke(sender, e);
     private void HandleExportClicked(object sender, RoutedEventArgs e) => ExportClicked?.Invoke(sender, e);
     private void HandleRefreshClicked(object sender, RoutedEventArgs e) => RefreshClicked?.Invoke(sender, e);
+    private void HandleStartClick(object sender, RoutedEventArgs e) => StartClicked?.Invoke(sender, e);
 
     public bool FocusInput() => TerminalInputBox.Focus(FocusState.Programmatic);
 

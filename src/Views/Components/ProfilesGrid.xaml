@@ -66,12 +66,16 @@
                     <controls:DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>
                             <Border Style="{StaticResource ProfileThumbnailFrameStyle}">
-                                <Image Source="{Binding ProfileImageUri}"
-                                       Width="{StaticResource ThumbnailSize}"
-                                       Height="{StaticResource ThumbnailSize}"
-                                       Stretch="UniformToFill"
-                                       HorizontalAlignment="Stretch"
-                                       VerticalAlignment="Stretch" />
+                                <Border.Background>
+                                    <ImageBrush Stretch="UniformToFill">
+                                        <ImageBrush.ImageSource>
+                                            <BitmapImage UriSource="{Binding ProfileImageUri}"
+                                                         DecodePixelWidth="56"
+                                                         DecodePixelHeight="56"
+                                                         DecodePixelType="Physical" />
+                                        </ImageBrush.ImageSource>
+                                    </ImageBrush>
+                                </Border.Background>
                             </Border>
                         </DataTemplate>
                     </controls:DataGridTemplateColumn.CellTemplate>
@@ -95,21 +99,24 @@
                                                 Spacing="{StaticResource ControlSpacingTight}"
                                                 VerticalAlignment="Center">
                                         <StackPanel Orientation="Horizontal"
-                                                    Spacing="{StaticResource InlineItemSpacing}">
+                                                    Spacing="{StaticResource InlineItemSpacing}"
+                                                    Visibility="{Binding PasswordsVisibility}">
                                             <FontIcon Glyph="&#xE72E;"
                                                       Style="{StaticResource ProfileMetaIconStyle}" />
                                             <TextBlock Text="{Binding PasswordsDisplay}"
                                                        Style="{StaticResource ProfileMetaTextStyle}" />
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal"
-                                                    Spacing="{StaticResource InlineItemSpacing}">
+                                                    Spacing="{StaticResource InlineItemSpacing}"
+                                                    Visibility="{Binding BookmarksVisibility}">
                                             <FontIcon Glyph="&#xE734;"
                                                       Style="{StaticResource ProfileMetaIconStyle}" />
                                             <TextBlock Text="{Binding BookmarksDisplay}"
                                                        Style="{StaticResource ProfileMetaTextStyle}" />
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal"
-                                                    Spacing="{StaticResource InlineItemSpacing}">
+                                                    Spacing="{StaticResource InlineItemSpacing}"
+                                                    Visibility="{Binding DiskVisibility}">
                                             <FontIcon Glyph="&#xE7F1;"
                                                       Style="{StaticResource ProfileMetaIconStyle}" />
                                             <TextBlock Text="{Binding DiskDisplay}"

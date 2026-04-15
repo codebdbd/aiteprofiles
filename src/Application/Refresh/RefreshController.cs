@@ -47,16 +47,21 @@ public sealed class RefreshController : IDisposable
                 EmitSignal(() => BusyChanged?.Invoke(true));
             }
 
-            var worker = new RefreshWorker(_store, _logger, includeStats: true);
-            _refreshWorker = worker;
-            worker.Done += () => EmitSignal(() => Refreshed?.Invoke(initial));
-            worker.Fail += message => EmitSignal(() => Failed?.Invoke(message));
-
             _refreshTask = Task.Run(() =>
             {
                 try
                 {
+                    var worker = new RefreshWorker(_store, _logger, includeStats: true);
+                    _refreshWorker = worker;
+                    worker.Fail += message => EmitSignal(() => Failed?.Invoke(message));
                     worker.Run();
+                    EmitSignal(() => Refreshed?.Invoke(initial));
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Refresh task failed");
+                    var message = ex.Message ?? "Unknown refresh error";
+                    EmitSignal(() => Failed?.Invoke(message));
                 }
                 finally
                 {

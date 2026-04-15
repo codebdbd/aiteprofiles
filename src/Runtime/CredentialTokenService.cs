@@ -1,9 +1,11 @@
 using Microsoft.Extensions.Logging;
 using System;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using System.Text;
+
 
 namespace AiteProfiles.Runtime;
 
@@ -23,7 +25,12 @@ public sealed partial class CredentialTokenService(ILogger<CredentialTokenServic
 
             try
             {
-                var credential = Marshal.PtrToStructure<NativeCredential>(credentialPtr);
+                NativeCredential credential;
+                unsafe
+                {
+                    credential = *(NativeCredential*)credentialPtr;
+                }
+
                 if (credential.CredentialBlob == IntPtr.Zero || credential.CredentialBlobSize == 0)
                 {
                     return null;
@@ -191,14 +198,14 @@ public sealed partial class CredentialTokenService(ILogger<CredentialTokenServic
         public IntPtr UserName;
     }
 
-    [LibraryImport("Advapi32.dll", EntryPoint = "CredReadW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [DllImport("Advapi32.dll", EntryPoint = "CredReadW", SetLastError = true, CharSet = CharSet.Unicode)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool CredRead(string targetName, uint type, uint flags, out IntPtr credentialPtr);
+    private static extern bool CredRead(string targetName, uint type, uint flags, out IntPtr credentialPtr);
 
-    [LibraryImport("Advapi32.dll", EntryPoint = "CredWriteW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [DllImport("Advapi32.dll", EntryPoint = "CredWriteW", SetLastError = true, CharSet = CharSet.Unicode)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool CredWrite(ref NativeCredential userCredential, uint flags);
+    private static extern bool CredWrite(ref NativeCredential userCredential, uint flags);
 
-    [LibraryImport("Advapi32.dll")]
-    private static partial void CredFree(IntPtr credentialPtr);
+    [DllImport("Advapi32.dll")]
+    private static extern void CredFree(IntPtr credentialPtr);
 }

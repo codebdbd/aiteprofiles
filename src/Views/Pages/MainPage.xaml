@@ -10,33 +10,32 @@
     xmlns:controlsPrimitives="using:CommunityToolkit.WinUI.UI.Controls.Primitives"
     xmlns:viewModels="using:AiteProfiles.ViewModels"
     mc:Ignorable="d">
-    <Grid Padding="{StaticResource PagePadding}"
-          Background="{StaticResource Bg0Brush}"
-          RowSpacing="{StaticResource PageRowSpacing}">
+    <Grid Padding="12"
+          Background="{StaticResource Bg0Brush}">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0"
+        <components:ProfilesTabsBar Grid.Row="0"
+                                    x:Name="TabsBar"
+                                    Margin="0,0,0,8" />
+
+        <components:ProfilesGrid Grid.Row="1"
+                                 x:Name="ProfilesGrid"
+                                 Margin="0,0,0,8" />
+
+        <components:QuickLinkBar Grid.Row="2"
+                                 x:Name="QuickLinkBar"
+                                 StartClicked="StartLaunchClicked" />
+
+        <!-- Overlay drag region to avoid layout displacement -->
+        <Border Grid.RowSpan="3"
                 x:Name="DragRegionHost"
                 Background="Transparent"
-                MinHeight="{StaticResource DragRegionMinHeight}" />
-
-        <components:QuickLinkBar Grid.Row="3"
-                                 x:Name="QuickLinkBar" />
-
-        <components:ProfilesTabsBar Grid.Row="1"
-                                    x:Name="TabsBar" />
-
-        <components:ProfilesGrid Grid.Row="2"
-                                 x:Name="ProfilesGrid" />
-
-        <components:StartActionBar Grid.Row="4"
-                                   x:Name="StartActionBar" />
-
+                VerticalAlignment="Top"
+                Height="12"
+                Margin="-12,-12,-12,0" />
     </Grid>
 </Page>

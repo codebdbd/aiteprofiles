@@ -87,8 +87,6 @@ public sealed partial class MainPage : Page
         ProfilesGrid.MenuOpenFolderClicked += MenuOpenFolderClicked;
         ProfilesGrid.MenuCreateProfileClicked += MenuCreateProfileClicked;
 
-        StartActionBar.StartClick += StartLaunchClicked;
-
         UpdateTerminalRememberButtonVisual(false);
         UpdateTerminalRememberAvailability();
         SyncRotationAvailability(false);
@@ -149,7 +147,6 @@ public sealed partial class MainPage : Page
         ProfilesGrid.MenuCopyEmailClicked -= MenuCopyEmailClicked;
         ProfilesGrid.MenuOpenFolderClicked -= MenuOpenFolderClicked;
         ProfilesGrid.MenuCreateProfileClicked -= MenuCreateProfileClicked;
-        StartActionBar.StartClick -= StartLaunchClicked;
         if (TerminalViewModel is not null)
         {
             TerminalViewModel.DialogRequested -= ShowDialog;

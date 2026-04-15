@@ -270,8 +270,7 @@ public sealed partial class ProfilesGrid : UserControl
             return;
         }
 
-        var isSelected = item.IsSelected ||
-                         ReferenceEquals(SelectedItem, item) ||
+        var isSelected = ReferenceEquals(SelectedItem, item) ||
                          GetGridSelectedItems().Contains(item);
         var background = MainPageVisualState.ResolveProfileRowBackground(
             item,

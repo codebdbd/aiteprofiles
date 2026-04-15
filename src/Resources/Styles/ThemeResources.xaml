@@ -27,7 +27,7 @@
     <x:Double x:Key="TableActionButtonHeight">36</x:Double>
     <x:Double x:Key="CheckboxVisualSize">18</x:Double>
     <x:Double x:Key="TabUnderlineHeight">2</x:Double>
-    <x:Double x:Key="ThumbnailSize">48</x:Double>
+    <x:Double x:Key="ThumbnailSize">56</x:Double>
     <x:Double x:Key="PanelSectionSpacing">10</x:Double>
     <x:Double x:Key="PanelInnerSpacing">10</x:Double>
     <x:Double x:Key="DataGridSelectionColumnWidth">32</x:Double>
@@ -59,7 +59,7 @@
     <Color x:Key="TextDimColor">#FF9D9D9D</Color>
     <Color x:Key="SelectionColor">#FF4E6785</Color>
     <Color x:Key="HoverColor">#0EFFFFFF</Color>
-    <Color x:Key="BorderSoftColor">#33FFFFFF</Color>
+    <Color x:Key="BorderSoftColor">#4DFFFFFF</Color>
     <Color x:Key="PanelRaisedColor">#FF313131</Color>
     <Color x:Key="AccentStrongColor">#FF5B9CF1</Color>
 
@@ -258,12 +258,13 @@
     <Style x:Key="ProfileThumbnailFrameStyle" TargetType="Border">
         <Setter Property="Width" Value="{StaticResource ThumbnailSize}" />
         <Setter Property="Height" Value="{StaticResource ThumbnailSize}" />
-        <Setter Property="Background" Value="{StaticResource Bg1Brush}" />
-        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="CornerRadius" Value="6" />
         <Setter Property="BorderBrush" Value="{StaticResource BorderSoftBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="HorizontalAlignment" Value="Center" />
-        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="Margin" Value="0,4,4,0" />
+        <Setter Property="UseLayoutRounding" Value="True" />
     </Style>
 
     <Style x:Key="ProfilesGridStyle" TargetType="controls:DataGrid">
@@ -278,7 +279,7 @@
         <Setter Property="VerticalGridLinesBrush" Value="Transparent" />
         <Setter Property="RowBackground" Value="Transparent" />
         <Setter Property="AlternatingRowBackground" Value="Transparent" />
-        <Setter Property="RowHeight" Value="76" />
+        <Setter Property="RowHeight" Value="64" />
         <Setter Property="ColumnHeaderHeight" Value="40" />
         <Setter Property="HeadersVisibility" Value="Column" />
         <Setter Property="UseSystemFocusVisuals" Value="False" />
@@ -286,8 +287,8 @@
 
     <Style x:Key="ProfilesGridColumnHeaderStyle" TargetType="controlsPrimitives:DataGridColumnHeader">
         <Setter Property="Background" Value="{StaticResource PanelBackdropBaseBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource BorderSoftBrush}" />
-        <Setter Property="BorderThickness" Value="0,0,1,1" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Padding" Value="8,0,8,0" />
         <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
         <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}" />

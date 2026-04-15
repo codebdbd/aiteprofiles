@@ -555,23 +555,52 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private void ReloadFromStore()
     {
-        _allProfiles.Clear();
+        var profiles = _store.SnapshotProfiles();
+        var existingMap = _allProfiles.ToDictionary(static p => $"{p.Folder}|{p.Path}", static p => p);
+        var newProfilesList = new List<ProfileListItemViewModel>(profiles.Count);
+        var anyChanged = false;
 
-        foreach (var profile in _store.SnapshotProfiles())
+        foreach (var profile in profiles)
         {
-            _allProfiles.Add(new ProfileListItemViewModel(
-                profile.Folder,
-                profile.Name,
-                profile.Email,
-                profile.LastTs,
-                profile.Path,
-                profile.IsFavorite,
-                profile.IsFarm,
-                profile.TagsText,
-                profile.Passwords,
-                profile.Bookmarks,
-                profile.DiskMb,
-                profile.SearchKey));
+            var key = $"{profile.Folder}|{profile.Path}";
+            if (existingMap.TryGetValue(key, out var existing))
+            {
+                existing.UpdateFrom(
+                    profile.Name,
+                    profile.Email,
+                    profile.LastTs,
+                    profile.IsFavorite,
+                    profile.IsFarm,
+                    profile.TagsText,
+                    profile.Passwords,
+                    profile.Bookmarks,
+                    profile.DiskMb);
+                newProfilesList.Add(existing);
+                existingMap.Remove(key);
+            }
+            else
+            {
+                newProfilesList.Add(new ProfileListItemViewModel(
+                    profile.Folder,
+                    profile.Name,
+                    profile.Email,
+                    profile.LastTs,
+                    profile.Path,
+                    profile.IsFavorite,
+                    profile.IsFarm,
+                    profile.TagsText,
+                    profile.Passwords,
+                    profile.Bookmarks,
+                    profile.DiskMb,
+                    profile.SearchKey));
+                anyChanged = true;
+            }
+        }
+
+        if (anyChanged || existingMap.Count > 0 || _allProfiles.Count != newProfilesList.Count)
+        {
+            _allProfiles.Clear();
+            _allProfiles.AddRange(newProfilesList);
         }
     }
 

@@ -28,6 +28,8 @@ public sealed partial class MainWindow : Window
     private const uint SwpNoZOrder = 0x0004;
     private const uint SwpNoActivate = 0x0010;
     private const uint SwpFrameChanged = 0x0020;
+    private const uint SwpShowWindow = 0x0040;
+    private const uint SwpHideWindow = 0x0080;
     private readonly TrayIconService _trayIconService;
     private readonly ILogger<MainWindow> _logger;
     private AppWindow? _appWindow;
@@ -40,12 +42,19 @@ public sealed partial class MainWindow : Window
     private const string WindowGeometryKeyPrefix = "window/geometry";
     private int _showAnimationToken;
 
+    private bool _isLoaded;
+
     public MainWindow(TrayIconService trayIconService, ILogger<MainWindow> logger)
     {
         _trayIconService = trayIconService;
         _logger = logger;
 
         this.InitializeComponent();
+        if (this.Content is FrameworkElement root)
+        {
+            root.Loaded += (s, e) => _isLoaded = true;
+        }
+
         this.Title = $"{AppConfig.AppName} {AppConfig.AppVersion}";
         TryEnableSystemBackdrop();
 
@@ -68,14 +77,31 @@ public sealed partial class MainWindow : Window
         ConfigureTrayBindings();
     }
 
-    public void ShowWindow()
+    public async void ShowWindow()
     {
         if (_isShuttingDown)
         {
             return;
         }
 
+        // Wait for UI to be ready to avoid showing empty frame
+        if (!_isLoaded)
+        {
+            var maxWait = 1000;
+            var elapsed = 0;
+            while (!_isLoaded && elapsed < maxWait)
+            {
+                await Task.Delay(20).ConfigureAwait(true);
+                elapsed += 20;
+            }
+        }
+
         PositionPopup(preShowHidden: true);
+
+        // Show window using Win32 for more control
+        var hwnd = WindowNative.GetWindowHandle(this);
+        _ = SetWindowPos(hwnd, 0, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoZOrder | SwpNoActivate | SwpShowWindow);
+
         _appWindow?.Show();
         SetTrayPopupActive(_closeToTray);
         this.Activate();
@@ -175,6 +201,9 @@ public sealed partial class MainWindow : Window
     private void ConfigureWindowBehavior()
     {
         var hwnd = WindowNative.GetWindowHandle(this);
+        // Force off-screen and hide immediately
+        _ = SetWindowPos(hwnd, 0, -10000, -10000, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate | SwpHideWindow);
+
         ConfigureTrayOnlyWindowStyles(hwnd);
         var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(hwnd);
         _appWindow = AppWindow.GetFromWindowId(windowId);
@@ -195,7 +224,6 @@ public sealed partial class MainWindow : Window
 
         this.ExtendsContentIntoTitleBar = true;
         ApplyContentSizedWidth();
-        PositionPopup(preShowHidden: false);
     }
 
     private void TryEnableSystemBackdrop()
@@ -404,7 +432,6 @@ public sealed partial class MainWindow : Window
                 _appWindow.Resize(new Windows.Graphics.SizeInt32(GetPanelWidth(), targetHeight));
                 _ = x;
                 _ = y;
-                PositionPopup(preShowHidden: false);
             }
         }
         catch (Exception ex)
@@ -424,7 +451,6 @@ public sealed partial class MainWindow : Window
         {
             var height = Math.Max(_appWindow.Size.Height, GetPanelMinHeight());
             _appWindow.Resize(new Windows.Graphics.SizeInt32(GetPanelWidth(), height));
-            PositionPopup(preShowHidden: false);
         }
         catch (Exception ex)
         {
@@ -469,7 +495,7 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            var work = GetMonitorWorkArea();
+            var (work, monitorBottom) = GetMonitorGeometry();
             var width = _appWindow.Size.Width;
             var height = _appWindow.Size.Height;
             if (width <= 0 || height <= 0)
@@ -479,7 +505,9 @@ public sealed partial class MainWindow : Window
 
             var x = work.Left + Math.Max(0, (work.Right - work.Left - width) / 2);
             var targetY = work.Bottom - height - DesignMetrics.PopupBottomMargin;
-            var y = preShowHidden ? work.Bottom + DesignMetrics.PopupHiddenOffset : targetY;
+            // Ensure hidden position is actually off-screen (below the monitor edge)
+            var hiddenY = Math.Max(work.Bottom + DesignMetrics.PopupHiddenOffset, monitorBottom + 1);
+            var y = preShowHidden ? hiddenY : targetY;
             _appWindow.Move(new Windows.Graphics.PointInt32(x, y));
         }
         catch (Exception ex)
@@ -498,7 +526,7 @@ public sealed partial class MainWindow : Window
         var token = ++_showAnimationToken;
         try
         {
-            var work = GetMonitorWorkArea();
+            var (work, monitorBottom) = GetMonitorGeometry();
             var width = _appWindow.Size.Width;
             var height = _appWindow.Size.Height;
             if (width <= 0 || height <= 0)
@@ -507,7 +535,7 @@ public sealed partial class MainWindow : Window
             }
 
             var x = work.Left + Math.Max(0, (work.Right - work.Left - width) / 2);
-            var startY = work.Bottom + DesignMetrics.PopupHiddenOffset;
+            var startY = Math.Max(work.Bottom + DesignMetrics.PopupHiddenOffset, monitorBottom + 1);
             var targetY = work.Bottom - height - DesignMetrics.PopupBottomMargin;
             if (startY <= targetY)
             {
@@ -537,7 +565,7 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private RectInt GetMonitorWorkArea()
+    private (RectInt workArea, int monitorBottom) GetMonitorGeometry()
     {
         var hwnd = WindowNative.GetWindowHandle(this);
         var monitor = MonitorFromWindow(hwnd, MonitorDefaultToNearest);
@@ -545,16 +573,17 @@ public sealed partial class MainWindow : Window
         info.cbSize = Marshal.SizeOf<MonitorInfoEx>();
         if (monitor != 0 && GetMonitorInfo(monitor, ref info))
         {
-            return info.rcWork;
+            return (info.rcWork, info.rcMonitor.Bottom);
         }
 
-        return new RectInt
+        var fallback = new RectInt
         {
             Left = 0,
             Top = 0,
             Right = 1920,
             Bottom = 1080,
         };
+        return (fallback, 1080);
     }
 
     private void SetTrayPopupActive(bool active)

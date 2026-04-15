@@ -9,6 +9,8 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
             <AutoSuggestBox Grid.Column="0"
@@ -25,13 +27,20 @@
                 </AutoSuggestBox.ItemContainerStyle>
                 <AutoSuggestBox.ItemTemplate>
                     <DataTemplate>
-                        <TextBlock Text="{Binding CompactDisplay}"
-                                   Foreground="{StaticResource TextPrimaryBrush}"
-                                   Padding="{StaticResource ControlPaddingCompact}"
-                                   FontSize="{StaticResource SuggestionFontSize}"
-                                   FontWeight="Normal"
-                                   TextTrimming="CharacterEllipsis"
-                                   VerticalAlignment="Center" />
+                        <StackPanel Padding="{StaticResource ControlPaddingCompact}"
+                                    VerticalAlignment="Center">
+                            <TextBlock Text="{Binding PrimaryUrl}"
+                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                       FontSize="{StaticResource SuggestionFontSize}"
+                                       FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding SecondaryInfo}"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       FontSize="11"
+                                       FontWeight="Normal"
+                                       TextTrimming="CharacterEllipsis"
+                                       Visibility="{Binding SecondaryInfo, Converter={StaticResource StringToVisibilityConverter}}" />
+                        </StackPanel>
                     </DataTemplate>
                 </AutoSuggestBox.ItemTemplate>
             </AutoSuggestBox>
@@ -105,6 +114,14 @@
                     </MenuFlyout>
                 </Button.Flyout>
             </Button>
+
+            <Button Grid.Column="4"
+                    x:Name="StartButton"
+                    Style="{StaticResource StartButtonStyle}"
+                    Content="Start"
+                    Click="HandleStartClick"
+                    MinWidth="80"
+                    VerticalAlignment="Center" />
         </Grid>
     </Border>
 </UserControl>

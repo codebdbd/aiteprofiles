@@ -98,8 +98,8 @@ public sealed class ChromeProfileScanner : IProfileScanner
             var options = new ParallelOptions
             {
                 MaxDegreeOfParallelism = includeStats
-                    ? Math.Min(2, candidates.Count)
-                    : Math.Min(8, candidates.Count),
+                    ? Math.Max(4, Environment.ProcessorCount)
+                    : Math.Max(8, Environment.ProcessorCount),
             };
 
             Parallel.ForEach(candidates, options, candidate =>
@@ -236,7 +236,17 @@ public sealed class ChromeProfileScanner : IProfileScanner
             if (includeStats)
             {
                 var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
-                if (diskMb < 0.0 || (now - diskMbTs) >= DiskSizeCacheTtlSeconds)
+                var cacheExpired = (now - diskMbTs) >= DiskSizeCacheTtlSeconds;
+                
+                // Recompute disk size only if:
+                // 1. We don't have it in cache (diskMb < 0)
+                // 2. OR the profile files changed (cacheHit is false) AND it's been more than 5 minutes since last check
+                // 3. OR the cache TTL (1 hour) has expired
+                var shouldRecomputeDisk = diskMb < 0.0 || 
+                                          (!cacheHit && (now - diskMbTs) > 300.0) || 
+                                          cacheExpired;
+
+                if (shouldRecomputeDisk)
                 {
                     diskMb = GetDiskSizeMb(fullPath);
                     diskMbTs = now;
@@ -280,74 +290,91 @@ public sealed class ChromeProfileScanner : IProfileScanner
     private static int GetPasswordsCount(string profilePath)
     {
         var total = 0;
-        var failed = false;
+        var hasAnySuccess = false;
+        var hasAnyFile = false;
 
         foreach (var dbName in LoginDbFiles)
         {
-            var count = ReadLoginDb(Path.Combine(profilePath, dbName));
-            if (count is null)
+            var path = Path.Combine(profilePath, dbName);
+            if (!File.Exists(path))
             {
-                failed = true;
                 continue;
             }
 
-            total += count.Value;
+            hasAnyFile = true;
+            var count = ReadLoginDb(path);
+            if (count is not null)
+            {
+                total += count.Value;
+                hasAnySuccess = true;
+            }
         }
 
-        return failed ? -1 : total;
-    }
-
-    private static int? ReadLoginDb(string dbPath)
-    {
-        if (!File.Exists(dbPath))
+        if (!hasAnyFile)
         {
             return 0;
         }
 
-        var tempPath = string.Empty;
+        return hasAnySuccess ? total : -1;
+    }
+
+    private static int? ReadLoginDb(string dbPath)
+    {
+        if (!File.Exists(dbPath)) return 0;
+
+        var tempPath = Path.Combine(Path.GetTempPath(), $"aite_p_{Guid.NewGuid():N}.db");
         try
         {
-            tempPath = Path.Combine(Path.GetTempPath(), $"aite_ldb_{Guid.NewGuid():N}.tmp");
+            // Simple copy is best for speed and usually handles shared locks fine
             File.Copy(dbPath, tempPath, overwrite: true);
 
-            // Verify copy completed before proceeding
-            if (!File.Exists(tempPath))
-            {
-                return null;
-            }
-
-            using var connection = new SqliteConnection($"Data Source={tempPath};Mode=ReadOnly;Pooling=False");
+            using var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={tempPath};Mode=ReadOnly;Pooling=False");
             connection.Open();
 
             using var command = connection.CreateCommand();
-            command.CommandText = "SELECT COUNT(*) FROM logins WHERE blacklisted_by_user = 0";
-            var scalar = command.ExecuteScalar();
-            return Convert.ToInt32(scalar);
+            // Check if table exists
+            command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='logins'";
+            if (Convert.ToInt32(command.ExecuteScalar()) == 0) return 0;
+
+            try
+            {
+                command.CommandText = "SELECT COUNT(*) FROM logins WHERE blacklisted_by_user = 0";
+                return Convert.ToInt32(command.ExecuteScalar());
+            }
+            catch
+            {
+                command.CommandText = "SELECT COUNT(*) FROM logins";
+                return Convert.ToInt32(command.ExecuteScalar());
+            }
         }
         catch (Exception ex)
         {
-            // Suppress diagnostic details; only log that password count failed
-            // Do not expose database path or SQL errors
-            System.Diagnostics.Debug.WriteLine($"Password count unavailable: {ex.GetType().Name}");
+            System.Diagnostics.Debug.WriteLine($"ReadLoginDb ERROR: {ex.Message}");
             return null;
         }
         finally
         {
-            if (!string.IsNullOrWhiteSpace(tempPath) && File.Exists(tempPath))
+            try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+        }
+    }
+
+    private static void CleanupTempFile(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            return;
+        }
+
+        for (int i = 0; i < 3; i++)
+        {
+            try
             {
-                for (int i = 0; i < 2; i++)
-                {
-                    try
-                    {
-                        File.Delete(tempPath);
-                        break;
-                    }
-                    catch (Exception ex)
-                    {
-                        System.Diagnostics.Debug.WriteLine($"Temp cleanup failed: {ex.GetType().Name}");
-                        System.Threading.Thread.Sleep(75);
-                    }
-                }
+                File.Delete(path);
+                break;
+            }
+            catch
+            {
+                System.Threading.Thread.Sleep(100);
             }
         }
     }

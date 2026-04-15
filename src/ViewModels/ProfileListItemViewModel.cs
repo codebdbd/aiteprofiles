@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
@@ -26,30 +27,152 @@ public sealed class ProfileListItemViewModel : ViewModelBase
         string searchKey)
     {
         Folder = folder;
-        Name = name;
-        Email = email;
-        LastTs = lastTs;
+        _name = name;
+        _email = email;
+        _lastTs = lastTs;
         Path = path;
         _isFavorite = isFavorite;
         _isFarm = isFarm;
         _tagsText = tagsText ?? string.Empty;
-        Passwords = passwords;
-        Bookmarks = bookmarks;
-        DiskMb = diskMb;
+        _passwords = passwords;
+        _bookmarks = bookmarks;
+        _diskMb = diskMb;
         SearchKey = searchKey ?? string.Empty;
         ProfileImagePath = ResolveProfileImagePath(path);
     }
 
     public string Folder { get; }
-    public string Name { get; }
-    public string Email { get; }
-    public long LastTs { get; }
     public string Path { get; }
-    public int Passwords { get; }
-    public int Bookmarks { get; }
-    public double DiskMb { get; }
     public string SearchKey { get; }
-    public string ProfileImagePath { get; }
+    public string ProfileImagePath { get; private set; }
+
+    private string _name;
+    private string _email;
+    private long _lastTs;
+    private int _passwords;
+    private int _bookmarks;
+    private double _diskMb;
+
+    public string Name
+    {
+        get => _name;
+        private set
+        {
+            if (SetProperty(ref _name, value))
+            {
+                OnPropertyChanged(nameof(ProfileIconText));
+                OnPropertyChanged(nameof(NameLine));
+                OnPropertyChanged(nameof(ProfileTooltip));
+                OnPropertyChanged(nameof(SortNameKey));
+            }
+        }
+    }
+
+    public string Email
+    {
+        get => _email;
+        private set
+        {
+            if (SetProperty(ref _email, value))
+            {
+                OnPropertyChanged(nameof(ProfileIconText));
+                OnPropertyChanged(nameof(EmailLocal));
+                OnPropertyChanged(nameof(EmailLine));
+                OnPropertyChanged(nameof(ProfileTooltip));
+                OnPropertyChanged(nameof(SortEmailKey));
+            }
+        }
+    }
+
+    public long LastTs
+    {
+        get => _lastTs;
+        private set
+        {
+            if (SetProperty(ref _lastTs, value))
+            {
+                OnPropertyChanged(nameof(NameLine));
+                OnPropertyChanged(nameof(LastLaunchLine));
+                OnPropertyChanged(nameof(LastLaunchDate));
+                OnPropertyChanged(nameof(LastLaunchTime));
+            }
+        }
+    }
+
+    public int Passwords
+    {
+        get => _passwords;
+        private set
+        {
+            if (SetProperty(ref _passwords, value))
+            {
+                OnPropertyChanged(nameof(StatsLine));
+                OnPropertyChanged(nameof(ActivityLine));
+                OnPropertyChanged(nameof(PasswordsDisplay));
+                OnPropertyChanged(nameof(PasswordsVisibility));
+            }
+        }
+    }
+
+    public int Bookmarks
+    {
+        get => _bookmarks;
+        private set
+        {
+            if (SetProperty(ref _bookmarks, value))
+            {
+                OnPropertyChanged(nameof(StatsLine));
+                OnPropertyChanged(nameof(ActivityLine));
+                OnPropertyChanged(nameof(BookmarksDisplay));
+                OnPropertyChanged(nameof(BookmarksVisibility));
+            }
+        }
+    }
+
+    public double DiskMb
+    {
+        get => _diskMb;
+        private set
+        {
+            if (SetProperty(ref _diskMb, value))
+            {
+                OnPropertyChanged(nameof(StatsLine));
+                OnPropertyChanged(nameof(ActivityLine));
+                OnPropertyChanged(nameof(DiskDisplay));
+                OnPropertyChanged(nameof(DiskVisibility));
+            }
+        }
+    }
+
+    public void UpdateFrom(
+        string name,
+        string email,
+        long lastTs,
+        bool isFavorite,
+        bool isFarm,
+        string tagsText,
+        int passwords,
+        int bookmarks,
+        double diskMb)
+    {
+        Name = name;
+        Email = email;
+        LastTs = lastTs;
+        IsFavorite = isFavorite;
+        IsFarm = isFarm;
+        TagsText = tagsText;
+        Passwords = passwords;
+        Bookmarks = bookmarks;
+        DiskMb = diskMb;
+        
+        var newImagePath = ResolveProfileImagePath(Path);
+        if (newImagePath != ProfileImagePath)
+        {
+            ProfileImagePath = newImagePath;
+            OnPropertyChanged(nameof(ProfileImagePath));
+            OnPropertyChanged(nameof(ProfileImageUri));
+        }
+    }
     public string ProfileImageUri
     {
         get
@@ -276,6 +399,10 @@ public sealed class ProfileListItemViewModel : ViewModelBase
     public string PasswordsDisplay => Passwords >= 0 ? Passwords.ToString() : "-";
     public string BookmarksDisplay => Bookmarks >= 0 ? Bookmarks.ToString() : "-";
     public string DiskDisplay => DiskMb >= 0 ? FormatSize(DiskMb) : "-";
+
+    public Visibility PasswordsVisibility => Visibility.Visible;
+    public Visibility BookmarksVisibility => Visibility.Visible;
+    public Visibility DiskVisibility => Visibility.Visible;
     public string TagsDisplay => NormalizeTags(TagsText);
     public SolidColorBrush FavoriteButtonBackground => CreateToggleBrush(IsFavorite);
     public SolidColorBrush FarmButtonBackground => CreateToggleBrush(IsFarm);
