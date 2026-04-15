@@ -7,17 +7,10 @@ using System.Text;
 
 namespace AiteProfiles.Runtime;
 
-public sealed class CredentialTokenService
+public sealed partial class CredentialTokenService(ILogger<CredentialTokenService> logger) : ITokenService
 {
     private const uint CredTypeGeneric = 1;
     private const uint CredPersistEnterprise = 3;
-
-    private readonly ILogger<CredentialTokenService> _logger;
-
-    public CredentialTokenService(ILogger<CredentialTokenService> logger)
-    {
-        _logger = logger;
-    }
 
     public string? ReadToken(string targetName)
     {
@@ -48,7 +41,7 @@ public sealed class CredentialTokenService
         }
         catch (Exception ex)
         {
-            _logger.LogDebug(ex, "Cannot read API token from Credential Manager");
+            logger.LogDebug(ex, "Cannot read API token from Credential Manager");
             return null;
         }
     }
@@ -65,7 +58,7 @@ public sealed class CredentialTokenService
             var blob = Encoding.Unicode.GetBytes(token ?? string.Empty);
             targetPtr = Marshal.StringToHGlobalUni(targetName);
             userPtr = Marshal.StringToHGlobalUni(appName);
-            commentPtr = Marshal.StringToHGlobalUni("n8n integration token for Aite Chrome");
+            commentPtr = Marshal.StringToHGlobalUni("n8n integration token for AiteProfiles");
             blobPtr = Marshal.AllocHGlobal(blob.Length);
             Marshal.Copy(blob, 0, blobPtr, blob.Length);
 
@@ -86,7 +79,7 @@ public sealed class CredentialTokenService
 
             if (!CredWrite(ref credential, 0))
             {
-                _logger.LogWarning("Cannot save API token to Credential Manager (Win32 error {ErrorCode})", Marshal.GetLastWin32Error());
+                logger.LogWarning("Cannot save API token to Credential Manager (Win32 error {ErrorCode})", Marshal.GetLastWin32Error());
                 return false;
             }
 
@@ -94,7 +87,7 @@ public sealed class CredentialTokenService
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Cannot save API token to Credential Manager");
+            logger.LogWarning(ex, "Cannot save API token to Credential Manager");
             return false;
         }
         finally
@@ -106,7 +99,7 @@ public sealed class CredentialTokenService
         }
     }
 
-    public string? ReadLegacyFileToken(string tokenFilePath)
+    public static string? ReadLegacyFileToken(string tokenFilePath)
     {
         try
         {
@@ -131,12 +124,12 @@ public sealed class CredentialTokenService
             if (File.Exists(tokenFilePath))
             {
                 File.Delete(tokenFilePath);
-                _logger.LogInformation("Migrated legacy API token file to Windows Credential Manager and removed {TokenFile}", tokenFilePath);
+                logger.LogInformation("Migrated legacy API token file to Windows Credential Manager and removed {TokenFile}", tokenFilePath);
             }
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Cannot remove legacy api_token.txt after migration");
+            logger.LogWarning(ex, "Cannot remove legacy api_token.txt after migration");
         }
     }
 
@@ -163,11 +156,11 @@ public sealed class CredentialTokenService
         Directory.CreateDirectory(appDataDir);
         if (WriteToken(targetName, token, appName))
         {
-            _logger.LogInformation("n8n API token saved to Windows Credential Manager under {TargetName}", targetName);
+            logger.LogInformation("n8n API token saved to Windows Credential Manager under {TargetName}", targetName);
         }
         else
         {
-            _logger.LogWarning("Falling back to in-memory API token for this session because Credential Manager is unavailable");
+            logger.LogWarning("Falling back to in-memory API token for this session because Credential Manager is unavailable");
         }
 
         return token;
@@ -198,14 +191,14 @@ public sealed class CredentialTokenService
         public IntPtr UserName;
     }
 
-    [DllImport("Advapi32.dll", CharSet = CharSet.Unicode, EntryPoint = "CredReadW", SetLastError = true)]
+    [LibraryImport("Advapi32.dll", EntryPoint = "CredReadW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CredRead(string targetName, uint type, uint flags, out IntPtr credentialPtr);
+    private static partial bool CredRead(string targetName, uint type, uint flags, out IntPtr credentialPtr);
 
-    [DllImport("Advapi32.dll", CharSet = CharSet.Unicode, EntryPoint = "CredWriteW", SetLastError = true)]
+    [LibraryImport("Advapi32.dll", EntryPoint = "CredWriteW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CredWrite(ref NativeCredential userCredential, uint flags);
+    private static partial bool CredWrite(ref NativeCredential userCredential, uint flags);
 
-    [DllImport("Advapi32.dll", SetLastError = true)]
-    private static extern void CredFree(IntPtr credentialPtr);
+    [LibraryImport("Advapi32.dll")]
+    private static partial void CredFree(IntPtr credentialPtr);
 }

@@ -1,36 +1,91 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Text.Json;
+using AiteProfiles.Core.IO;
 using AiteProfiles.Core.Resources;
 
 namespace AiteProfiles.Core.Configuration;
 
 public static class AppConfig
 {
+    public sealed class AppConfigurationData
+    {
+        public int HttpPort { get; set; } = 28282;
+        public string GlobalShowHotkey { get; set; } = "Ctrl+Shift+4";
+        public string GlobalShowHotkeyDisplay { get; set; } = "Ctrl+Shift+4";
+        public string[] HttpAllowedOrigins { get; set; } =
+        [
+            "http://127.0.0.1",
+            "http://localhost"
+        ];
+    }
+
+    private static readonly object _settingsLock = new();
     public const string AppVersion = "1.0.0";
-    public const string AppName = "Aite Chrome";
-    public const string AppOrganization = "Codebdbd";
+    public const string AppName = "AiteProfiles";
+    public const string AppOrganization = "Codebdbdb";
     public const int IconSize = 48;
 
     public static readonly string AppDataDir = BuildAppDataDir();
+    public static readonly string SettingsFile = Path.Combine(AppDataDir, "settings.json");
 
-    public const int HttpPort = 28282;
+    private static volatile AppConfigurationData? _settings;
+    private static volatile IReadOnlyCollection<string>? _allowedOriginsCache;
 
-    public static IReadOnlyCollection<string> HttpAllowedOrigins => new[]
+    public static AppConfigurationData CurrentSettings
     {
-        "http://127.0.0.1",
-        $"http://127.0.0.1:{HttpPort}",
-        "http://localhost",
-        $"http://localhost:{HttpPort}",
-    };
+        get
+        {
+            var s = _settings;
+            if (s is null)
+            {
+                lock (_settingsLock)
+                {
+                    s = _settings;
+                    if (s is null)
+                    {
+                        LoadSettings();
+                        s = _settings;
+                    }
+                }
+            }
+            return s!;
+        }
+    }
 
-    public const string PipeName = @"\\.\pipe\AiteChrome";
-    public const string MutexName = @"Global\AiteChrome_SingleInstance";
-    public const string GlobalShowHotkey = "Ctrl+Shift+4";
-    public const string GlobalShowHotkeyDisplay = "Ctrl+Shift+4";
+    public static int HttpPort => CurrentSettings.HttpPort;
+
+    public static IReadOnlyCollection<string> HttpAllowedOrigins
+    {
+        get
+        {
+            var currentCache = _allowedOriginsCache;
+            if (currentCache is null)
+            {
+                var origins = new HashSet<string>(CurrentSettings.HttpAllowedOrigins, StringComparer.OrdinalIgnoreCase)
+                {
+                    "http://127.0.0.1",
+                    $"http://127.0.0.1:{HttpPort}",
+                    "http://localhost",
+                    $"http://localhost:{HttpPort}"
+                };
+                currentCache = [.. origins];
+                _allowedOriginsCache = currentCache;
+            }
+            return currentCache;
+        }
+    }
+
+    public const string PipeName = @"\\.\pipe\AiteProfiles";
+    public const string MutexName = @"Global\AiteProfiles_SingleInstance";
+    public static string GlobalShowHotkey => CurrentSettings.GlobalShowHotkey;
+    public static string GlobalShowHotkeyDisplay => CurrentSettings.GlobalShowHotkeyDisplay;
 
     public static readonly string LogFile = Path.Combine(AppDataDir, "app.log");
     public static readonly string TokenFile = Path.Combine(AppDataDir, "api_token.txt");
-    public const string TokenCredName = "AiteChrome.AiteChrome.ApiToken";
+    public const string TokenCredName = "Codebdbdb.AiteProfiles.ApiToken";
 
     public static readonly string ImgDir = ResolveResourcePath("img");
     public const string AppAboutUrl = "https://codebdbd.github.io/";
@@ -40,14 +95,127 @@ public static class AppConfig
         return ResourcePathResolver.Resolve(relativePath);
     }
 
-    private static string BuildAppDataDir()
+    public static void LoadSettings()
     {
-        var appData = Environment.GetEnvironmentVariable("APPDATA");
-        if (string.IsNullOrWhiteSpace(appData))
+        lock (_settingsLock)
         {
-            appData = "~";
+            try
+            {
+                if (File.Exists(SettingsFile))
+                {
+                    var json = File.ReadAllText(SettingsFile);
+                    _settings = JsonSerializer.Deserialize<AppConfigurationData>(json);
+                }
+            }
+            catch (Exception)
+            {
+                // Fallback to defaults on error
+            }
+
+            _settings ??= new AppConfigurationData();
+            ValidateSettings(_settings);
+            _allowedOriginsCache = null;
+        }
+    }
+
+    private static void ValidateSettings(AppConfigurationData settings)
+    {
+        if (settings.HttpPort <= 0 || settings.HttpPort > 65535)
+        {
+            settings.HttpPort = 28282;
         }
 
-        return Path.Combine(appData, "AiteChrome", "Aite Chrome");
+        if (string.IsNullOrWhiteSpace(settings.GlobalShowHotkey))
+        {
+            settings.GlobalShowHotkey = "Ctrl+Shift+4";
+            settings.GlobalShowHotkeyDisplay = "Ctrl+Shift+4";
+        }
+    }
+
+    private static readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
+
+    public static void SaveSettings()
+    {
+        try
+        {
+            var json = JsonSerializer.Serialize(CurrentSettings, _jsonOptions);
+            AtomicFileWriter.WriteText(SettingsFile, json);
+            _allowedOriginsCache = null;
+        }
+        catch
+        {
+            // Best effort
+        }
+    }
+
+    private static string BuildAppDataDir()
+    {
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        if (string.IsNullOrWhiteSpace(appData))
+        {
+            appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "AppData", "Roaming");
+        }
+
+        var currentPath = Path.Combine(appData, AppOrganization, AppName);
+        try
+        {
+            Directory.CreateDirectory(currentPath);
+        }
+        catch
+        {
+            // If we can't create it now, it might fail later, but we tried.
+        }
+
+        var legacyPath = Path.Combine(appData, "AiteChrome", "Aite Chrome");
+        MigrateLegacyAppData(legacyPath, currentPath);
+        return currentPath;
+    }
+
+    private static void MigrateLegacyAppData(string legacyPath, string currentPath)
+    {
+        if (string.Equals(legacyPath, currentPath, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        try
+        {
+            if (!Directory.Exists(legacyPath))
+            {
+                return;
+            }
+
+            // If currentPath exists and has files, migration already done.
+            if (Directory.Exists(currentPath) && Directory.EnumerateFileSystemEntries(currentPath).Any())
+            {
+                return;
+            }
+
+            Directory.CreateDirectory(currentPath);
+
+            try
+            {
+                // Try move first (fastest)
+                Directory.Move(legacyPath, currentPath);
+            }
+            catch (IOException)
+            {
+                // Move might fail if across volumes; fallback to copy.
+                foreach (var sourcePath in Directory.EnumerateFiles(legacyPath, "*", SearchOption.AllDirectories))
+                {
+                    var relativePath = Path.GetRelativePath(legacyPath, sourcePath);
+                    var destinationPath = Path.Combine(currentPath, relativePath);
+                    Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
+                    File.Copy(sourcePath, destinationPath, overwrite: true);
+                }
+
+                // Best effort cleanup of legacy path
+                try { Directory.Delete(legacyPath, recursive: true); } catch { }
+            }
+        }
+        catch
+        {
+            // Best effort migration only; startup should continue even if old data cannot be moved.
+        }
     }
 }

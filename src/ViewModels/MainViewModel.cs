@@ -160,11 +160,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        if (!_initialLoadDone)
+        if (_initialLoadDone)
         {
-            _initialLoadDone = true;
-            InitialLoadCompleted?.Invoke();
+            return;
         }
+
+        _ = StartRefreshAsync(initial: true);
     }
 
     public void ApplyFilterAndSort()

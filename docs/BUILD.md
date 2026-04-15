@@ -39,6 +39,34 @@ dotnet build "AiteProfiles.sln" -c Debug
 dotnet build "AiteProfiles.sln" -c Release
 ```
 
+### Release Publish For Installer
+Use `dotnet publish` for distributable builds. The publish output is configured as self-contained and includes the Windows App SDK runtime so end users do not get a first-launch prompt to install Windows App Runtime.
+
+From scripts:
+```cmd
+cd scripts
+publish.bat win-x64
+publish.bat win-x86
+publish.bat win-arm64
+```
+
+Or manually:
+```cmd
+dotnet publish ".\src\AiteProfiles.csproj" -c Release -r win-x64 -p:PublishProfile=win-x64 -p:Platform=x64
+dotnet publish ".\src\AiteProfiles.csproj" -c Release -r win-x86 -p:PublishProfile=win-x86 -p:Platform=x86
+dotnet publish ".\src\AiteProfiles.csproj" -c Release -r win-arm64 -p:PublishProfile=win-arm64 -p:Platform=ARM64
+```
+
+Installer input folders:
+- `artifacts\publish\win-x64\`
+- `artifacts\publish\win-x86\`
+- `artifacts\publish\win-arm64\`
+
+Important:
+- Build output in `src\bin\Release\...` is for developer builds.
+- Installers such as Nutika should package files from `artifacts\publish\<RID>\`, not from `bin\Release`.
+- The publish output is architecture-specific; build a separate installer per RID.
+
 ## Running the Application
 
 ### From Scripts
@@ -60,6 +88,12 @@ cd src\bin\Debug\net8.0-windows10.0.19041.0
 AiteProfiles.exe
 ```
 
+For installer validation, test the published executable instead:
+```cmd
+cd artifacts\publish\win-x64
+AiteProfiles.exe
+```
+
 ## Publishing
 
 The application supports multiple publishing methods for different deployment scenarios.
@@ -68,15 +102,15 @@ The application supports multiple publishing methods for different deployment sc
 Creates standalone executables that include the .NET runtime:
 
 ```cmd
-dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
-dotnet publish -c Release -r win-x86 --self-contained true -p:PublishSingleFile=true
-dotnet publish -c Release -r win-arm64 --self-contained true -p:PublishSingleFile=true
+dotnet publish ".\src\AiteProfiles.csproj" -c Release -r win-x64 -p:PublishProfile=win-x64 -p:Platform=x64
+dotnet publish ".\src\AiteProfiles.csproj" -c Release -r win-x86 -p:PublishProfile=win-x86 -p:Platform=x86
+dotnet publish ".\src\AiteProfiles.csproj" -c Release -r win-arm64 -p:PublishProfile=win-arm64 -p:Platform=ARM64
 ```
 
 Output locations:
-- x64: `src\bin\Release\net8.0-windows10.0.19041.0\win-x64\publish\`
-- x86: `src\bin\Release\net8.0-windows10.0.19041.0\win-x86\publish\`
-- ARM64: `src\bin\Release\net8.0-windows10.0.19041.0\win-arm64\publish\`
+- x64: `artifacts\publish\win-x64\`
+- x86: `artifacts\publish\win-x86\`
+- ARM64: `artifacts\publish\win-arm64\`
 
 ### Framework-Dependent Deployment
 Smaller deployment that requires .NET runtime to be installed separately:

@@ -47,7 +47,7 @@ public sealed class RefreshController : IDisposable
                 EmitSignal(() => BusyChanged?.Invoke(true));
             }
 
-            var worker = new RefreshWorker(_store, _logger, includeStats: !initial);
+            var worker = new RefreshWorker(_store, _logger, includeStats: true);
             _refreshWorker = worker;
             worker.Done += () => EmitSignal(() => Refreshed?.Invoke(initial));
             worker.Fail += message => EmitSignal(() => Failed?.Invoke(message));

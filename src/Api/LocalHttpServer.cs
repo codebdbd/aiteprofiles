@@ -1,57 +1,53 @@
 using Microsoft.Extensions.Logging;
 using AiteProfiles.Core.Configuration;
+using AiteProfiles.Runtime;
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Net;
-using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace AiteProfiles.Api;
 
-public sealed class LocalHttpServer
+public sealed class LocalHttpServer(
+    ProfilesApiService apiService,
+    ITokenService tokenService,
+    ILogger<LocalHttpServer> logger)
 {
     private const int MaxBodyBytes = 64 * 1024;
     private const int MaxConcurrentRequests = 16;
 
-    private readonly ProfilesApiService _apiService;
-    private readonly ILogger<LocalHttpServer> _logger;
-    private readonly string _token;
-    private readonly HashSet<string> _allowedOrigins;
     private readonly SemaphoreSlim _requestThrottle = new(MaxConcurrentRequests, MaxConcurrentRequests);
     private HttpListener? _listener;
     private Task? _serverTask;
     private CancellationTokenSource? _cts;
     private int? _port;
-
-    public LocalHttpServer(
-        ProfilesApiService apiService,
-        string token,
-        ILogger<LocalHttpServer> logger,
-        IEnumerable<string>? allowedOrigins = null)
-    {
-        _apiService = apiService;
-        _token = token;
-        _logger = logger;
-        _allowedOrigins = allowedOrigins is null
-            ? new HashSet<string>(AppConfig.HttpAllowedOrigins, StringComparer.OrdinalIgnoreCase)
-            : new HashSet<string>(allowedOrigins, StringComparer.OrdinalIgnoreCase);
-    }
+    private string? _cachedToken;
 
     public int? Port => _port;
 
-    public bool Start(int port = AppConfig.HttpPort)
+    private string GetToken() =>
+        _cachedToken ??= tokenService.LoadOrCreateApiToken(
+            appDataDir: AppConfig.AppDataDir,
+            tokenFilePath: AppConfig.TokenFile,
+            targetName: AppConfig.TokenCredName,
+            appName: AppConfig.AppName);
+
+    private static HashSet<string> GetAllowedOrigins() =>
+        new(AppConfig.HttpAllowedOrigins, StringComparer.OrdinalIgnoreCase);
+
+    public bool Start(int? port = null)
     {
         if (_listener is not null)
         {
-            _logger.LogWarning("HTTP server is already running on port {Port}", _port);
+            logger.LogWarning("HTTP server is already running on port {Port}", _port);
             return false;
         }
 
+        var actualPort = port ?? AppConfig.HttpPort;
         var listener = new HttpListener();
-        listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+        listener.Prefixes.Add($"http://127.0.0.1:{actualPort}/");
 
         try
         {
@@ -59,15 +55,15 @@ public sealed class LocalHttpServer
         }
         catch (HttpListenerException ex)
         {
-            _logger.LogError(ex, "HTTP server failed to start on port {Port}", port);
+            logger.LogError(ex, "HTTP server failed to start on port {Port}", actualPort);
             return false;
         }
 
         _listener = listener;
-        _port = port;
+        _port = actualPort;
         _cts = new CancellationTokenSource();
         _serverTask = Task.Run(() => RunServerLoop(listener, _cts.Token));
-        _logger.LogInformation("HTTP server started on http://127.0.0.1:{Port}", _port);
+        logger.LogInformation("HTTP server started on http://127.0.0.1:{Port}", _port);
         return true;
     }
 
@@ -105,9 +101,9 @@ public sealed class LocalHttpServer
                 continuation =>
                 {
                     if (continuation.IsFaulted)
-                    {
-                        _logger.LogDebug(continuation.Exception, "HTTP server loop finished with error while stopping.");
-                    }
+                {
+                    logger.LogDebug(continuation.Exception, "HTTP server loop finished with error while stopping.");
+                }
                 },
                 CancellationToken.None,
                 TaskContinuationOptions.ExecuteSynchronously,
@@ -160,7 +156,7 @@ public sealed class LocalHttpServer
 
         try
         {
-            HandleContext(context);
+            await HandleContextAsync(context).ConfigureAwait(false);
         }
         finally
         {
@@ -168,7 +164,7 @@ public sealed class LocalHttpServer
         }
     }
 
-    private void HandleContext(HttpListenerContext context)
+    private async Task HandleContextAsync(HttpListenerContext context)
     {
         try
         {
@@ -196,7 +192,7 @@ public sealed class LocalHttpServer
 
             if (HttpMethods.Post.Equals(request.HttpMethod, StringComparison.OrdinalIgnoreCase))
             {
-                HandlePost(request, response);
+                await HandlePost(request, response).ConfigureAwait(false);
                 return;
             }
 
@@ -204,7 +200,7 @@ public sealed class LocalHttpServer
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Unhandled HTTP handler exception");
+            logger.LogError(ex, "Unhandled HTTP handler exception");
             try
             {
                 WriteJson(context.Response, context.Request, (int)HttpStatusCode.InternalServerError, ApiResult.Error("Internal error"));
@@ -250,7 +246,7 @@ public sealed class LocalHttpServer
 
             try
             {
-                WriteJson(response, request, (int)HttpStatusCode.OK, _apiService.GetProfilesList());
+                WriteJson(response, request, (int)HttpStatusCode.OK, apiService.GetProfilesList());
             }
             catch (Exception)
             {
@@ -263,7 +259,7 @@ public sealed class LocalHttpServer
         WriteJson(response, request, (int)HttpStatusCode.NotFound, ApiResult.Error("Not found"));
     }
 
-    private void HandlePost(HttpListenerRequest request, HttpListenerResponse response)
+    private async Task HandlePost(HttpListenerRequest request, HttpListenerResponse response)
     {
         if (!CheckToken(request))
         {
@@ -274,11 +270,11 @@ public sealed class LocalHttpServer
         Dictionary<string, object?> payload;
         try
         {
-            payload = ReadJsonBody(request);
+            payload = await ReadJsonBodyAsync(request).ConfigureAwait(false);
         }
         catch (JsonException ex)
         {
-            _logger.LogDebug(ex, "Invalid JSON payload");
+            logger.LogDebug(ex, "Invalid JSON payload");
             WriteJson(response, request, (int)HttpStatusCode.BadRequest, ApiResult.Error("Invalid JSON payload"));
             return;
         }
@@ -296,7 +292,7 @@ public sealed class LocalHttpServer
         }
         catch (Exception ex)
         {
-            _logger.LogDebug(ex, "Failed to parse request JSON");
+            logger.LogDebug(ex, "Failed to parse request JSON");
             WriteJson(response, request, (int)HttpStatusCode.BadRequest, ApiResult.Error("Invalid JSON payload"));
             return;
         }
@@ -307,11 +303,11 @@ public sealed class LocalHttpServer
             var path = request.Url?.AbsolutePath;
             if (path == "/open_profile")
             {
-                result = _apiService.OpenProfileByData(payload);
+                result = apiService.OpenProfileByData(payload);
             }
             else if (path == "/compose_email")
             {
-                result = _apiService.ComposeEmailByData(payload);
+                result = apiService.ComposeEmailByData(payload);
             }
             else
             {
@@ -337,7 +333,7 @@ public sealed class LocalHttpServer
         WriteJson(response, request, code, result);
     }
 
-    private Dictionary<string, object?> ReadJsonBody(HttpListenerRequest request)
+    private static async Task<Dictionary<string, object?>> ReadJsonBodyAsync(HttpListenerRequest request)
     {
         if (!long.TryParse(request.Headers["Content-Length"] ?? "0", out var contentLength))
         {
@@ -354,62 +350,17 @@ public sealed class LocalHttpServer
             throw new ArgumentException($"Request body too large (max {MaxBodyBytes} bytes)");
         }
 
-        var bytes = ReadExactBytes(request.InputStream, contentLength);
-        var body = Encoding.UTF8.GetString(bytes);
-        using var json = JsonDocument.Parse(body);
-        if (json.RootElement.ValueKind != JsonValueKind.Object)
-        {
-            throw new ArgumentException("Invalid payload");
-        }
-
-        var result = new Dictionary<string, object?>(StringComparer.Ordinal);
-        foreach (var prop in json.RootElement.EnumerateObject())
-        {
-            result[prop.Name] = ConvertJsonElement(prop.Value);
-        }
-
-        return result;
-    }
-
-    private static byte[] ReadExactBytes(Stream input, long contentLength)
-    {
-        var length = checked((int)contentLength);
-        var buffer = new byte[length];
-        var offset = 0;
-        while (offset < length)
-        {
-            var read = input.Read(buffer, offset, length - offset);
-            if (read <= 0)
-            {
-                throw new ArgumentException("Empty body");
-            }
-
-            offset += read;
-        }
-
-        return buffer;
-    }
-
-    private static object? ConvertJsonElement(JsonElement element)
-    {
-        return element.ValueKind switch
-        {
-            JsonValueKind.String => element.GetString(),
-            JsonValueKind.Number => element.TryGetInt64(out var i) ? i : element.GetDouble(),
-            JsonValueKind.True => true,
-            JsonValueKind.False => false,
-            JsonValueKind.Null => null,
-            _ => element.ToString(),
-        };
+        var result = await JsonSerializer.DeserializeAsync<Dictionary<string, object?>>(request.InputStream).ConfigureAwait(false);
+        return result ?? throw new ArgumentException("Invalid payload");
     }
 
     private bool CheckToken(HttpListenerRequest request)
     {
         var header = request.Headers["X-Token"] ?? string.Empty;
-        return string.Equals(header, _token, StringComparison.Ordinal);
+        return string.Equals(header, GetToken(), StringComparison.Ordinal);
     }
 
-    private void WriteOptionsResponse(HttpListenerRequest request, HttpListenerResponse response)
+    private static void WriteOptionsResponse(HttpListenerRequest request, HttpListenerResponse response)
     {
         response.StatusCode = (int)HttpStatusCode.NoContent;
         response.Headers["Access-Control-Allow-Origin"] = ResolveOrigin(request);
@@ -417,7 +368,7 @@ public sealed class LocalHttpServer
         response.Headers["Access-Control-Allow-Headers"] = "Content-Type, X-Token";
     }
 
-    private void WriteJson(HttpListenerResponse response, HttpListenerRequest request, int statusCode, object payload)
+    private static void WriteJson(HttpListenerResponse response, HttpListenerRequest request, int statusCode, object payload)
     {
         var body = JsonSerializer.SerializeToUtf8Bytes(payload);
         response.StatusCode = statusCode;
@@ -427,10 +378,10 @@ public sealed class LocalHttpServer
         response.OutputStream.Write(body, 0, body.Length);
     }
 
-    private string ResolveOrigin(HttpListenerRequest request)
+    private static string ResolveOrigin(HttpListenerRequest request)
     {
         var origin = request.Headers["Origin"] ?? string.Empty;
-        return _allowedOrigins.Contains(origin) ? origin : "http://127.0.0.1";
+        return GetAllowedOrigins().Contains(origin) ? origin : "http://127.0.0.1";
     }
 
     private static class HttpMethods

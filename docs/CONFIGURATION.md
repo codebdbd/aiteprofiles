@@ -6,12 +6,12 @@ AiteProfiles stores user data and configuration in specific locations on the fil
 
 ### Application Data Directory
 ```
-%APPDATA%\AiteChrome\Aite Chrome\
+%APPDATA%\Codebdbdb\AiteProfiles\
 ```
 
 This is the primary storage location for all application data. The path expands to something like:
 ```
-C:\Users\[Username]\AppData\Roaming\AiteChrome\Aite Chrome\
+C:\Users\[Username]\AppData\Roaming\Codebdbdb\AiteProfiles\
 ```
 
 ### User Data Files
@@ -43,7 +43,7 @@ C:\Users\[Username]\AppData\Roaming\AiteChrome\Aite Chrome\
 ## Windows Credential Manager
 
 The preferred storage location for the API token is Windows Credential Manager:
-- **Target Name**: `AiteChrome.AiteChrome.ApiToken`
+- **Target Name**: `Codebdbdb.AiteProfiles.ApiToken`
 - **Type**: Generic credential
 - **Protection**: OS-level encryption and access control
 
@@ -74,7 +74,7 @@ The application reads profile information from:
 - **Change Method**: Requires recompilation
 
 ### Global Hotkey
-- **Key**: Alt+4
+- **Key**: Ctrl+Shift+4
 - **Location**: Hardcoded in AppConfig.cs
 - **Change Method**: Requires recompilation
 
@@ -87,7 +87,7 @@ The application reads profile information from:
 
 Quick link snippets are stored in:
 ```
-%APPDATA%\AiteChrome\Aite Chrome\snippets.json
+%APPDATA%\Codebdbdb\AiteProfiles\snippets.json
 ```
 
 - **Format**: JSON array of snippet objects
@@ -112,7 +112,7 @@ If Chrome is installed elsewhere, the application will not detect it and will sh
 ### Required Windows Features
 - Windows Credential Manager service (for secure token storage)
 - System tray support (for tray icon)
-- Global hotkey registration (for Alt+4 shortcut)
+- Global hotkey registration (for Ctrl+Shift+4 shortcut)
 
 ## Environment Variables
 

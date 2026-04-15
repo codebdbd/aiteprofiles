@@ -10,7 +10,7 @@ This application provides a unified interface for managing multiple Chrome profi
 
 - Manage multiple Chrome profiles from a single interface
 - Secure local HTTP API for programmatic profile access
-- System tray integration with global hotkey (Alt+4)
+- System tray integration with global hotkey (`Ctrl+Shift+4`)
 - Profile favorites and quick access
 - Detailed profile information (passwords, bookmarks, disk usage)
 - Quick link snippets for rapid URL access
@@ -24,7 +24,7 @@ This application provides a unified interface for managing multiple Chrome profi
    - `arm64/AiteProfiles.exe` for ARM64 devices
 3. The application will automatically detect your Chrome profiles
 4. Access the HTTP API at `http://127.0.0.1:28282`
-5. Find your API token in Windows Credential Manager or the fallback file
+5. Find your API token in Windows Credential Manager or in `%APPDATA%\Codebdbdb\AiteProfiles\api_token.txt`
 
 ## Requirements
 

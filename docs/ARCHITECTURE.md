@@ -52,7 +52,7 @@ src/
 ### MainWindow
 The main application window that hosts the UI and manages:
 - System tray integration
-- Global hotkey handling (Alt+4)
+- Global hotkey handling (`Ctrl+Shift+4`)
 - Window positioning and animation
 - Application lifecycle management
 
@@ -84,7 +84,7 @@ Manages system tray presence:
 
 ### GlobalHotkeyService
 Handles global keyboard shortcuts:
-- Registers Alt+4 for window toggle
+- Registers `Ctrl+Shift+4` for window toggle
 - Cross-platform hotkey abstraction
 
 ## Component Interactions

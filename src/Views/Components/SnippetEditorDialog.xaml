@@ -10,7 +10,7 @@
     DefaultButton="Primary"
     mc:Ignorable="d">
 
-    <Grid RowSpacing="8">
+    <Grid RowSpacing="{StaticResource PageRowSpacing}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -29,7 +29,7 @@
                  PlaceholderText="Name (example: Gemini)" />
 
         <TextBlock Grid.Row="2" Text="Tags" />
-        <Grid Grid.Row="3" ColumnSpacing="6">
+        <Grid Grid.Row="3" ColumnSpacing="{StaticResource ControlSpacing}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -44,18 +44,18 @@
                     Click="AddTagClicked" />
         </Grid>
         <TextBlock Grid.Row="4"
-                   Opacity="0.7"
-                   FontSize="12"
+                   Opacity="{StaticResource HintTextOpacity}"
+                   FontSize="{StaticResource CaptionFontSize}"
                    Text="Add tags one by one or many at once using comma or |" />
 
         <ListView Grid.Row="5"
                   x:Name="TagsListView"
-                  MinHeight="86"
-                  MaxHeight="100"
+                  MinHeight="{StaticResource TagListMinHeight}"
+                  MaxHeight="{StaticResource TagListMaxHeight}"
                   SelectionMode="None">
             <ListView.ItemTemplate>
                 <DataTemplate>
-                    <Grid ColumnSpacing="8">
+                    <Grid ColumnSpacing="{StaticResource ControlSpacing}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
@@ -73,7 +73,7 @@
         </ListView>
 
         <TextBlock Grid.Row="6" Text="Addresses" />
-        <Grid Grid.Row="7" ColumnSpacing="6">
+        <Grid Grid.Row="7" ColumnSpacing="{StaticResource ControlSpacing}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
@@ -95,18 +95,18 @@
         </Grid>
 
         <TextBlock Grid.Row="8"
-                   Opacity="0.7"
-                   FontSize="12"
+                   Opacity="{StaticResource HintTextOpacity}"
+                   FontSize="{StaticResource CaptionFontSize}"
                    Text="Add URLs one by one or many at once using comma or |" />
 
         <ListView Grid.Row="9"
                   x:Name="UrlsListView"
-                  MinHeight="104"
-                  MaxHeight="140"
+                  MinHeight="{StaticResource UrlListMinHeight}"
+                  MaxHeight="{StaticResource UrlListMaxHeight}"
                   SelectionMode="None">
             <ListView.ItemTemplate>
                 <DataTemplate>
-                    <Grid ColumnSpacing="8">
+                    <Grid ColumnSpacing="{StaticResource ControlSpacing}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />

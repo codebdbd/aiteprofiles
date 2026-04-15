@@ -1,5 +1,6 @@
 using AiteProfiles.Domain.Chrome.Contracts;
 using AiteProfiles.Domain.Profiles;
+using AiteProfiles.Runtime;
 using Microsoft.Extensions.Logging.Abstractions;
 using System;
 using System.Collections.Generic;
@@ -29,7 +30,8 @@ public static class ApiTransportValidationHooks
             store.Refresh(includeStats: true);
 
             var service = new ProfilesApiService(store, new FakeBrowserActions());
-            server = new LocalHttpServer(service, token, NullLogger<LocalHttpServer>.Instance);
+            var tokenService = new FakeTokenService(token);
+            server = new LocalHttpServer(service, tokenService, NullLogger<LocalHttpServer>.Instance);
 
             if (!server.Start(testPort))
             {
@@ -76,6 +78,12 @@ public static class ApiTransportValidationHooks
         {
             throw new InvalidOperationException($"Unexpected status for {operation}. Expected {(int)expected}, got {(int)actual}.");
         }
+    }
+
+    private sealed class FakeTokenService(string token) : ITokenService
+    {
+        public string LoadOrCreateApiToken(string appDataDir, string tokenFilePath, string targetName, string appName) => token;
+        public string? ReadToken(string targetName) => token;
     }
 
     private sealed class FakeScanner : IProfileScanner

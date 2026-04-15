@@ -1,0 +1,64 @@
+<UserControl
+    x:Class="AiteProfiles.Views.Components.ProfilesTabsBar"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Border Style="{StaticResource SurfacePanelStyle}">
+        <Grid ColumnSpacing="{StaticResource ControlSpacingWide}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0"
+                        Orientation="Horizontal"
+                        Spacing="{StaticResource ControlSpacingWide}">
+                <Button x:Name="AllTabButton"
+                        Click="HandleAllTabClick"
+                        Style="{StaticResource TabStripButtonStyle}">
+                    <StackPanel Spacing="{StaticResource ControlSpacingTight}">
+                        <TextBlock x:Name="AllTabText"
+                                   Text="All"
+                                   Style="{StaticResource TabLabelTextStyle}"
+                                   FontWeight="SemiBold" />
+                        <Border x:Name="AllTabUnderline"
+                                Height="{StaticResource TabUnderlineHeight}"
+                                Background="{StaticResource AccentStrongBrush}" />
+                    </StackPanel>
+                </Button>
+
+                <Button x:Name="FavoritesTabButton"
+                        Click="HandleFavoritesTabClick"
+                        Style="{StaticResource TabStripButtonStyle}">
+                    <StackPanel Spacing="{StaticResource ControlSpacingTight}">
+                        <TextBlock x:Name="FavoritesTabText"
+                                   Text="Favorites"
+                                   Style="{StaticResource TabLabelMutedTextStyle}" />
+                        <Border x:Name="FavoritesTabUnderline"
+                                Height="{StaticResource TabUnderlineHeight}"
+                                Background="{StaticResource AccentStrongBrush}"
+                                Opacity="0" />
+                    </StackPanel>
+                </Button>
+
+                <Button x:Name="FarmTabButton"
+                        Click="HandleFarmTabClick"
+                        Style="{StaticResource TabStripButtonStyle}">
+                    <StackPanel Spacing="{StaticResource ControlSpacingTight}">
+                        <TextBlock x:Name="FarmTabText"
+                                   Text="Farm"
+                                   Style="{StaticResource TabLabelMutedTextStyle}" />
+                        <Border x:Name="FarmTabUnderline"
+                                Height="{StaticResource TabUnderlineHeight}"
+                                Background="{StaticResource AccentStrongBrush}"
+                                Opacity="0" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+
+            <TextBox Grid.Column="1"
+                     x:Name="SearchBox"
+                     Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     PlaceholderText="{Binding SearchPlaceholder, Mode=OneWay}"
+                     VerticalContentAlignment="Center" />
+        </Grid>
+    </Border>
+</UserControl>

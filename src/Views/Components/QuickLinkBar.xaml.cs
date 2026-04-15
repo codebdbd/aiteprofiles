@@ -1,0 +1,101 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using System;
+using System.Collections;
+using Windows.Foundation;
+using Microsoft.UI.Xaml.Controls.Primitives;
+
+namespace AiteProfiles.Views.Components;
+
+public sealed partial class QuickLinkBar : UserControl
+{
+    public QuickLinkBar()
+    {
+        this.InitializeComponent();
+    }
+
+    public object? SuggestionsSource
+    {
+        get => TerminalInputBox.ItemsSource;
+        set => TerminalInputBox.ItemsSource = value as IEnumerable;
+    }
+
+    public string InputText
+    {
+        get => TerminalInputBox.Text;
+        set => TerminalInputBox.Text = value ?? string.Empty;
+    }
+
+    public bool IsInputEnabled
+    {
+        get => TerminalInputBox.IsEnabled;
+        set => TerminalInputBox.IsEnabled = value;
+    }
+
+    public bool IsInputFocused => TerminalInputBox.FocusState != FocusState.Unfocused;
+
+    public bool IsRememberChecked
+    {
+        get => TerminalRememberToggleButton.IsChecked ?? false;
+        set => TerminalRememberToggleButton.IsChecked = value;
+    }
+
+    public bool IsRememberEnabled
+    {
+        get => TerminalRememberToggleButton.IsEnabled;
+        set => TerminalRememberToggleButton.IsEnabled = value;
+    }
+
+    public bool IsRotationChecked
+    {
+        get => RotationToggleButton.IsChecked ?? false;
+        set => RotationToggleButton.IsChecked = value;
+    }
+
+    public bool IsRotationEnabled
+    {
+        get => RotationToggleButton.IsEnabled;
+        set => RotationToggleButton.IsEnabled = value;
+    }
+
+    public event KeyEventHandler? InputKeyDown;
+    public event TypedEventHandler<AutoSuggestBox, AutoSuggestBoxQuerySubmittedEventArgs>? QuerySubmitted;
+    public event TypedEventHandler<AutoSuggestBox, AutoSuggestBoxSuggestionChosenEventArgs>? SuggestionChosen;
+    public event TypedEventHandler<AutoSuggestBox, AutoSuggestBoxTextChangedEventArgs>? InputTextChanged;
+    public event RoutedEventHandler? RememberChanged;
+    public event RoutedEventHandler? RotationChanged;
+    public event RoutedEventHandler? AddClicked;
+    public event RoutedEventHandler? EditClicked;
+    public event RoutedEventHandler? ImportClicked;
+    public event RoutedEventHandler? ExportClicked;
+    public event RoutedEventHandler? RefreshClicked;
+
+    private void HandleInputKeyDown(object sender, KeyRoutedEventArgs e) => InputKeyDown?.Invoke(sender, e);
+    private void HandleQuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args) => QuerySubmitted?.Invoke(sender, args);
+    private void HandleSuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args) => SuggestionChosen?.Invoke(sender, args);
+    private void HandleTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => InputTextChanged?.Invoke(sender, args);
+    private void HandleRememberChanged(object sender, RoutedEventArgs e) => RememberChanged?.Invoke(sender, e);
+    private void HandleRotationChanged(object sender, RoutedEventArgs e) => RotationChanged?.Invoke(sender, e);
+    private void HandleAddClicked(object sender, RoutedEventArgs e) => AddClicked?.Invoke(sender, e);
+    private void HandleEditClicked(object sender, RoutedEventArgs e) => EditClicked?.Invoke(sender, e);
+    private void HandleImportClicked(object sender, RoutedEventArgs e) => ImportClicked?.Invoke(sender, e);
+    private void HandleExportClicked(object sender, RoutedEventArgs e) => ExportClicked?.Invoke(sender, e);
+    private void HandleRefreshClicked(object sender, RoutedEventArgs e) => RefreshClicked?.Invoke(sender, e);
+
+    public bool FocusInput() => TerminalInputBox.Focus(FocusState.Programmatic);
+
+    public void SetRememberVisual(string glyph, Brush background, string tooltip)
+    {
+        TerminalRememberIcon.Glyph = glyph;
+        TerminalRememberToggleButton.Background = background;
+        ToolTipService.SetToolTip(TerminalRememberToggleButton, new ToolTip { Content = tooltip });
+    }
+
+    public void SetRotationVisual(Brush background, string tooltip)
+    {
+        RotationToggleButton.Background = background;
+        ToolTipService.SetToolTip(RotationToggleButton, new ToolTip { Content = tooltip });
+    }
+}

@@ -71,8 +71,8 @@ API returns "401 Unauthorized" despite providing token
 
 ### Solutions
 1. **Verify Token Source**:
-   - Check Windows Credential Manager for: `AiteChrome.AiteChrome.ApiToken`
-   - Or check fallback file: `%APPDATA%\AiteChrome\Aite Chrome\api_token.txt`
+   - Check Windows Credential Manager for: `Codebdbdb.AiteProfiles.ApiToken`
+   - Or check fallback file: `%APPDATA%\Codebdbdb\AiteProfiles\api_token.txt`
 
 2. **Token Regeneration**:
    - If Credential Manager is unavailable, token regenerates on each startup
@@ -108,11 +108,11 @@ Profile list is empty or incomplete
 ## Global Hotkey Not Working
 
 ### Issue
-Alt+4 doesn't show/hide application window
+Ctrl+Shift+4 doesn't show/hide application window
 
 ### Solutions
 1. **Check Hotkey Conflicts**:
-   - Another application may be using Alt+4
+   - Another application may be using Ctrl+Shift+4
    - Common culprits: IDEs, video players, games
    - Temporarily close other applications to test
 
@@ -157,7 +157,7 @@ Application crashes immediately or fails to launch
 
 ### Solutions
 1. **Check Log File**:
-   - Review: `%APPDATA%\AiteChrome\Aite Chrome\app.log`
+   - Review: `%APPDATA%\Codebdbdb\AiteProfiles\app.log`
    - Look for error messages and stack traces
 
 2. **Missing Dependencies**:
@@ -252,7 +252,7 @@ Interface appears corrupted or elements are missing
 
 ### Location
 ```
-%APPDATA%\AiteChrome\Aite Chrome\app.log
+%APPDATA%\Codebdbdb\AiteProfiles\app.log
 ```
 
 ### Common Log Entries

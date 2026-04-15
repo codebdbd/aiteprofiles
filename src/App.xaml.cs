@@ -1,5 +1,6 @@
 using AiteProfiles.Api;
 using AiteProfiles.Core.Configuration;
+using AiteProfiles.Core.Diagnostics;
 using AiteProfiles.Core.Win32;
 using AiteProfiles.Domain.Chrome;
 using AiteProfiles.Runtime;
@@ -28,6 +29,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         this.InitializeComponent();
         Services = Core.ServiceRegistry.BuildServices();
         _logger = Services.GetRequiredService<ILogger<App>>();
+        StartupDiagnostics.Write("App.ctor");
         this.UnhandledException += HandleUnhandledException;
     }
 
@@ -37,18 +39,23 @@ public partial class App : Microsoft.UI.Xaml.Application
 
         try
         {
+            StartupDiagnostics.Write("OnLaunched.begin");
             if (!InitializeStartup())
             {
+                StartupDiagnostics.Write("OnLaunched.InitializeStartup.false");
                 Exit();
                 return;
             }
 
             _mainWindow = Services.GetRequiredService<MainWindow>();
+            StartupDiagnostics.Write("OnLaunched.MainWindow.resolved");
             _mainWindow.ShowWindow();
+            StartupDiagnostics.Write("OnLaunched.MainWindow.shown");
             _ = _mainWindow.DispatcherQueue.TryEnqueue(() => StartRuntimeServices(_mainWindow));
         }
         catch (Exception ex)
         {
+            StartupDiagnostics.Write("OnLaunched.catch", ex);
             _logger.LogCritical(ex, "Startup failed.");
             NativeMessageBox.ShowError(
                 AppConfig.AppName,
@@ -59,17 +66,20 @@ public partial class App : Microsoft.UI.Xaml.Application
 
     private bool InitializeStartup()
     {
+        StartupDiagnostics.Write("InitializeStartup.begin");
         _singleInstanceService = Services.GetRequiredService<SingleInstanceService>();
 
         var acquired = AcquireSingleInstanceOrNotifyExisting();
         if (!acquired)
         {
+            StartupDiagnostics.Write("InitializeStartup.singleInstance.false");
             return false;
         }
 
         var chrome = Services.GetRequiredService<ChromeService>();
         if (string.IsNullOrWhiteSpace(chrome.ChromeExe))
         {
+            StartupDiagnostics.Write("InitializeStartup.chrome.missing");
             _logger.LogCritical("Google Chrome executable was not found.");
             NativeMessageBox.ShowError(
                 AppConfig.AppName,
@@ -82,6 +92,7 @@ public partial class App : Microsoft.UI.Xaml.Application
 
     private void StartRuntimeServices(MainWindow window)
     {
+        StartupDiagnostics.Write("StartRuntimeServices.begin");
         _ = window.DispatcherQueue.TryEnqueue(window.EnsureTrayBindings);
         StartPipeServer(window);
         _ = Task.Run(StartApiServerSafe);
@@ -97,6 +108,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         }
         catch (Exception ex)
         {
+            StartupDiagnostics.Write("StartApiServerSafe.catch", ex);
             _logger.LogWarning(ex, "Deferred API server startup failed.");
         }
     }
@@ -109,6 +121,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         }
         catch (Exception ex)
         {
+            StartupDiagnostics.Write("StartHotkeyListenerSafe.catch", ex);
             _logger.LogWarning(ex, "Deferred hotkey startup failed.");
         }
     }
@@ -128,6 +141,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         }
         catch (MutexAcquireException ex)
         {
+            StartupDiagnostics.Write("AcquireSingleInstanceOrNotifyExisting.catch", ex);
             _logger.LogCritical(ex, "Single-instance initialization failed.");
             NativeMessageBox.ShowError(
                 AppConfig.AppName,
@@ -139,7 +153,7 @@ public partial class App : Microsoft.UI.Xaml.Application
     private void StartPipeServer(MainWindow window)
     {
         _ = _singleInstanceService!.StartPipeServerAsync(
-            onShowSignal: () => window.DispatcherQueue.TryEnqueue(window.ToggleFromSignal),
+            onShowSignal: () => window.DispatcherQueue.TryEnqueue(window.ShowFromSignal),
             pipeName: AppConfig.PipeName);
     }
 
@@ -159,13 +173,7 @@ public partial class App : Microsoft.UI.Xaml.Application
 
     private void StartApiServer()
     {
-        var tokenService = Services.GetRequiredService<CredentialTokenService>();
-        var token = tokenService.LoadOrCreateApiToken(
-            appDataDir: AppConfig.AppDataDir,
-            tokenFilePath: AppConfig.TokenFile,
-            targetName: AppConfig.TokenCredName,
-            appName: AppConfig.AppName);
-
+        var tokenService = Services.GetRequiredService<ITokenService>();
         if (tokenService.ReadToken(AppConfig.TokenCredName) is null)
         {
             _logger.LogWarning(
@@ -175,10 +183,8 @@ public partial class App : Microsoft.UI.Xaml.Application
                 "Windows Credential Manager is unavailable.\n\nThe API token will be regenerated on every restart, which will break existing n8n integrations.\n\nMake sure the application is not running as a system service.");
         }
 
-        var apiService = Services.GetRequiredService<ProfilesApiService>();
-        var serverLogger = Services.GetRequiredService<ILogger<LocalHttpServer>>();
-        _httpServer = new LocalHttpServer(apiService, token, serverLogger, AppConfig.HttpAllowedOrigins);
-        var started = _httpServer.Start(AppConfig.HttpPort);
+        _httpServer = Services.GetRequiredService<LocalHttpServer>();
+        var started = _httpServer.Start();
         if (!started)
         {
             _logger.LogWarning(
@@ -261,6 +267,7 @@ public partial class App : Microsoft.UI.Xaml.Application
     private void HandleUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
     {
         _ = sender;
+        StartupDiagnostics.Write("UnhandledException", e.Exception);
         _logger.LogCritical(e.Exception, "Unhandled application exception.");
         e.Handled = true;
         NativeMessageBox.ShowError("Application Error", BuildExceptionText(e.Exception));

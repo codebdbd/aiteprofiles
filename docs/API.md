@@ -26,7 +26,7 @@ All API requests require a token in the `X-Token` header:
 X-Token: your-api-token-here
 ```
 
-The token is generated on first startup and stored in Windows Credential Manager. If Credential Manager is unavailable, it falls back to a file at `%APPDATA%\AiteChrome\Aite Chrome\api_token.txt`.
+The token is generated on first startup and stored in Windows Credential Manager. If Credential Manager is unavailable, it falls back to a file at `%APPDATA%\Codebdbdb\AiteProfiles\api_token.txt`.
 
 ## Endpoints
 

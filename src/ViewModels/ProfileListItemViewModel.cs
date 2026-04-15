@@ -174,7 +174,7 @@ public sealed class ProfileListItemViewModel : ViewModelBase
 
     public string LastLaunchLine => FormatTimestamp(LastTs);
 
-    public string LastLaunchDate => FormatTimestampPart(LastTs, "dd.MM.yyyy");
+    public string LastLaunchDate => FormatTimestampPart(LastTs, "dd.MM.yy");
 
     public string LastLaunchTime => FormatTimestampPart(LastTs, "HH:mm:ss");
 

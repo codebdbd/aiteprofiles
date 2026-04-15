@@ -54,6 +54,12 @@ public sealed class ChromeProfileScanner : IProfileScanner
         "AccountBookmarks",
     ];
 
+    private static readonly HashSet<string> ExcludedProfileFolders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "System Profile",
+        "Guest Profile",
+    };
+
     public IReadOnlyList<ProfileScanRow> ScanProfiles(
         IReadOnlyDictionary<string, CacheProfileEntry>? cache = null,
         bool includeStats = true)
@@ -65,13 +71,13 @@ public sealed class ChromeProfileScanner : IProfileScanner
         }
 
         var names = GetProfileNames(chromeUserData);
+        var knownProfileFolders = new HashSet<string>(names.Keys, StringComparer.OrdinalIgnoreCase);
         var candidates = new List<(string Folder, string FullPath)>();
 
         foreach (var dir in Directory.EnumerateDirectories(chromeUserData))
         {
             var folder = Path.GetFileName(dir) ?? string.Empty;
-            if (!string.Equals(folder, "Default", StringComparison.Ordinal) &&
-                !folder.StartsWith("Profile", StringComparison.Ordinal))
+            if (!IsProfileDirectory(folder, dir, knownProfileFolders))
             {
                 continue;
             }
@@ -105,6 +111,36 @@ public sealed class ChromeProfileScanner : IProfileScanner
 
         rows.Sort(static (left, right) => CompareFolderSortKey(left.Folder, right.Folder));
         return rows;
+    }
+
+    private static bool IsProfileDirectory(string folder, string fullPath, IReadOnlySet<string> knownProfileFolders)
+    {
+        if (string.IsNullOrWhiteSpace(folder))
+        {
+            return false;
+        }
+
+        if (ExcludedProfileFolders.Contains(folder))
+        {
+            return false;
+        }
+
+        if (string.Equals(folder, "Default", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (knownProfileFolders.Contains(folder))
+        {
+            return true;
+        }
+
+        if (ProfileNumberRegex.IsMatch(folder))
+        {
+            return true;
+        }
+
+        return SignatureFiles.Any(file => File.Exists(Path.Combine(fullPath, file)));
     }
 
     private static string GetChromeUserDataPath()

@@ -1,4 +1,5 @@
 using AiteProfiles.Core.Configuration;
+using AiteProfiles.Core.Design;
 using AiteProfiles.Models;
 using AiteProfiles.ViewModels;
 using AiteProfiles.Views.Components;
@@ -29,13 +30,6 @@ public sealed partial class MainPage : Page
     public TerminalViewModel? TerminalViewModel { get; private set; }
     public FrameworkElement DragRegionHostElement => DragRegionHost;
     private Task? _terminalLoadTask;
-    private bool _updatingSelectAllProfilesCheckBox;
-    private CheckBox? _selectAllProfilesCheckBox;
-    private readonly HashSet<DataGridRow> _realizedProfileRows = [];
-    private readonly HashSet<DataGridRow> _hoveredProfileRows = [];
-    private readonly SolidColorBrush _profilesRowIdleBrush = new(ParseColor("#00000000"));
-    private readonly SolidColorBrush _profilesRowHoverBrush = new(ParseColor("#14FFFFFF"));
-    private readonly SolidColorBrush _profilesRowSelectedBrush = new(ParseColor("#FF2A5F8A"));
 
     public MainPage()
     {
@@ -43,7 +37,6 @@ public sealed partial class MainPage : Page
         ViewModel = App.Services.GetRequiredService<MainViewModel>();
         this.DataContext = ViewModel;
         ViewModel.FilteredProfiles.CollectionChanged += HandleFilteredProfilesCollectionChanged;
-        ConfigureProfilesGridAppearance();
 
         ViewModel.DialogRequested += ShowDialog;
         ViewModel.HideWindowRequested += HandleHideWindowRequested;
@@ -53,6 +46,48 @@ public sealed partial class MainPage : Page
 
         this.Loaded += OnLoaded;
         this.Unloaded += OnUnloaded;
+
+        QuickLinkBar.InputKeyDown += TerminalInputKeyDown;
+        QuickLinkBar.QuerySubmitted += TerminalQuerySubmitted;
+        QuickLinkBar.SuggestionChosen += TerminalSuggestionChosen;
+        QuickLinkBar.InputTextChanged += TerminalTextChanged;
+        QuickLinkBar.RememberChanged += TerminalRememberChanged;
+        QuickLinkBar.RotationChanged += RotationToggleChanged;
+        QuickLinkBar.AddClicked += TerminalAddClicked;
+        QuickLinkBar.EditClicked += TerminalEditClicked;
+        QuickLinkBar.ImportClicked += TerminalImportClicked;
+        QuickLinkBar.ExportClicked += TerminalExportClicked;
+        QuickLinkBar.RefreshClicked += TerminalRefreshClicked;
+
+        TabsBar.AllTabClick += AllTabClicked;
+        TabsBar.FavoritesTabClick += FavoritesTabClicked;
+        TabsBar.FarmTabClick += FarmTabClicked;
+
+        ProfilesGrid.SelectionChanged += ProfilesSelectionChanged;
+        ProfilesGrid.Sorting += ProfilesListSorting;
+        ProfilesGrid.GridRightTapped += ProfilesListRightTapped;
+        ProfilesGrid.GridDoubleTapped += ProfilesDoubleTapped;
+        ProfilesGrid.GridKeyDown += ProfilesListKeyDown;
+        ProfilesGrid.SelectAllClicked += SelectAllProfilesCheckBoxClicked;
+        ProfilesGrid.ProfileCheckBoxClicked += ProfileCheckBoxClicked;
+        ProfilesGrid.FavoriteCategoryClicked += FavoriteCategoryClicked;
+        ProfilesGrid.FarmCategoryClicked += FarmCategoryClicked;
+        ProfilesGrid.TagsClicked += TagsClicked;
+        ProfilesGrid.ContextMenuOpening += ContextFlyoutOpening;
+        ProfilesGrid.MenuOpenClicked += MenuOpenClicked;
+        ProfilesGrid.MenuOpenSelectedClicked += MenuOpenSelectedClicked;
+        ProfilesGrid.MenuIncognitoClicked += MenuIncognitoClicked;
+        ProfilesGrid.MenuManageCategoriesClicked += MenuManageCategoriesClicked;
+        ProfilesGrid.MenuGeminiClicked += MenuGeminiClicked;
+        ProfilesGrid.MenuGmailClicked += MenuGmailClicked;
+        ProfilesGrid.MenuDriveClicked += MenuDriveClicked;
+        ProfilesGrid.MenuAccountClicked += MenuAccountClicked;
+        ProfilesGrid.MenuComposeClicked += MenuComposeClicked;
+        ProfilesGrid.MenuCopyEmailClicked += MenuCopyEmailClicked;
+        ProfilesGrid.MenuOpenFolderClicked += MenuOpenFolderClicked;
+        ProfilesGrid.MenuCreateProfileClicked += MenuCreateProfileClicked;
+
+        StartActionBar.StartClick += StartLaunchClicked;
 
         UpdateTerminalRememberButtonVisual(false);
         UpdateTerminalRememberAvailability();
@@ -77,6 +112,44 @@ public sealed partial class MainPage : Page
         ViewModel.FocusTableRequested -= FocusProfilesTable;
         ViewModel.QuickLinkPostLaunchInputRequested -= HandleQuickLinkPostLaunchInputRequested;
         ViewModel.FilteredProfiles.CollectionChanged -= HandleFilteredProfilesCollectionChanged;
+        QuickLinkBar.InputKeyDown -= TerminalInputKeyDown;
+        QuickLinkBar.QuerySubmitted -= TerminalQuerySubmitted;
+        QuickLinkBar.SuggestionChosen -= TerminalSuggestionChosen;
+        QuickLinkBar.InputTextChanged -= TerminalTextChanged;
+        QuickLinkBar.RememberChanged -= TerminalRememberChanged;
+        QuickLinkBar.RotationChanged -= RotationToggleChanged;
+        QuickLinkBar.AddClicked -= TerminalAddClicked;
+        QuickLinkBar.EditClicked -= TerminalEditClicked;
+        QuickLinkBar.ImportClicked -= TerminalImportClicked;
+        QuickLinkBar.ExportClicked -= TerminalExportClicked;
+        QuickLinkBar.RefreshClicked -= TerminalRefreshClicked;
+        TabsBar.AllTabClick -= AllTabClicked;
+        TabsBar.FavoritesTabClick -= FavoritesTabClicked;
+        TabsBar.FarmTabClick -= FarmTabClicked;
+        ProfilesGrid.SelectionChanged -= ProfilesSelectionChanged;
+        ProfilesGrid.Sorting -= ProfilesListSorting;
+        ProfilesGrid.GridRightTapped -= ProfilesListRightTapped;
+        ProfilesGrid.GridDoubleTapped -= ProfilesDoubleTapped;
+        ProfilesGrid.GridKeyDown -= ProfilesListKeyDown;
+        ProfilesGrid.SelectAllClicked -= SelectAllProfilesCheckBoxClicked;
+        ProfilesGrid.ProfileCheckBoxClicked -= ProfileCheckBoxClicked;
+        ProfilesGrid.FavoriteCategoryClicked -= FavoriteCategoryClicked;
+        ProfilesGrid.FarmCategoryClicked -= FarmCategoryClicked;
+        ProfilesGrid.TagsClicked -= TagsClicked;
+        ProfilesGrid.ContextMenuOpening -= ContextFlyoutOpening;
+        ProfilesGrid.MenuOpenClicked -= MenuOpenClicked;
+        ProfilesGrid.MenuOpenSelectedClicked -= MenuOpenSelectedClicked;
+        ProfilesGrid.MenuIncognitoClicked -= MenuIncognitoClicked;
+        ProfilesGrid.MenuManageCategoriesClicked -= MenuManageCategoriesClicked;
+        ProfilesGrid.MenuGeminiClicked -= MenuGeminiClicked;
+        ProfilesGrid.MenuGmailClicked -= MenuGmailClicked;
+        ProfilesGrid.MenuDriveClicked -= MenuDriveClicked;
+        ProfilesGrid.MenuAccountClicked -= MenuAccountClicked;
+        ProfilesGrid.MenuComposeClicked -= MenuComposeClicked;
+        ProfilesGrid.MenuCopyEmailClicked -= MenuCopyEmailClicked;
+        ProfilesGrid.MenuOpenFolderClicked -= MenuOpenFolderClicked;
+        ProfilesGrid.MenuCreateProfileClicked -= MenuCreateProfileClicked;
+        StartActionBar.StartClick -= StartLaunchClicked;
         if (TerminalViewModel is not null)
         {
             TerminalViewModel.DialogRequested -= ShowDialog;
@@ -114,46 +187,40 @@ public sealed partial class MainPage : Page
 
     private void FocusProfilesTable()
     {
-        if (GetProfileItems().Count > 0 && ProfilesListView.SelectedItems.Count == 0)
+        if (GetProfileItems().Count > 0 && ProfilesGrid.SelectedItems.Count == 0)
         {
-            ProfilesListView.SelectedIndex = 0;
+            ProfilesGrid.SelectedIndex = 0;
         }
 
-        _ = ProfilesListView.Focus(FocusState.Programmatic);
+        _ = ProfilesGrid.FocusGrid();
     }
 
     private void ProfilesSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (sender is not DataGrid dataGrid)
-        {
-            return;
-        }
-
         var flaggedItems = GetSelectedProfileItems();
         if (flaggedItems.Count > 0)
         {
             ViewModel.UpdateSelection(flaggedItems);
             UpdateSelectAllProfilesCheckBoxState();
-            RefreshRealizedProfileRowVisuals();
+            ProfilesGrid.RefreshRowVisuals();
             return;
         }
 
-        ViewModel.UpdateSelection(dataGrid.SelectedItems.OfType<ProfileListItemViewModel>().ToList());
+        ViewModel.UpdateSelection(ProfilesGrid.GetGridSelectedItems());
         UpdateSelectAllProfilesCheckBoxState();
-        RefreshRealizedProfileRowVisuals();
+        ProfilesGrid.RefreshRowVisuals();
     }
 
     private void ProfileCheckBoxClicked(object sender, RoutedEventArgs e)
     {
-        _ = e;
         if (sender is not CheckBox { Tag: ProfileListItemViewModel item })
         {
             return;
         }
 
-        if (ProfilesListView.SelectedItem is null)
+        if (ProfilesGrid.SelectedItem is null)
         {
-            ProfilesListView.SelectedItem = item;
+            ProfilesGrid.SelectedItem = item;
         }
 
         SyncProfileSelectionState();
@@ -161,12 +228,6 @@ public sealed partial class MainPage : Page
 
     private void SelectAllProfilesCheckBoxClicked(object sender, RoutedEventArgs e)
     {
-        _ = e;
-        if (_updatingSelectAllProfilesCheckBox)
-        {
-            return;
-        }
-
         var items = GetProfileItems();
         var totalCount = items.Count;
         var selectedCount = GetSelectedProfileItems().Count;
@@ -178,8 +239,8 @@ public sealed partial class MainPage : Page
 
         if (!targetChecked)
         {
-            ProfilesListView.SelectedItems.Clear();
-            ProfilesListView.SelectedItem = null;
+            ProfilesGrid.ClearSelectedItems();
+            ProfilesGrid.SelectedItem = null;
         }
 
         SyncProfileSelectionState();
@@ -209,15 +270,22 @@ public sealed partial class MainPage : Page
         if (!profileItem.IsSelected)
         {
             dataGrid.SelectedItem = profileItem;
+            dataGrid.SelectedItems.Clear();
+            dataGrid.SelectedItems.Add(profileItem);
             ViewModel.UpdateSelection([profileItem]);
-            RefreshRealizedProfileRowVisuals();
+            ProfilesGrid.RefreshRowVisuals();
         }
     }
 
     private void ProfilesDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
         _ = sender;
-        _ = e;
+        if (IsInteractiveProfileCellElement(e.OriginalSource as DependencyObject))
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (GetSelectedProfileItems().Count > 1)
         {
             if (ViewModel.OpenSelectedProfilesCommand.CanExecute(null))
@@ -237,6 +305,16 @@ public sealed partial class MainPage : Page
     private void ProfilesListKeyDown(object sender, KeyRoutedEventArgs e)
     {
         _ = sender;
+        if (IsInteractiveProfileCellElement(e.OriginalSource as DependencyObject))
+        {
+            if (e.Key is Windows.System.VirtualKey.Enter or Windows.System.VirtualKey.Space)
+            {
+                e.Handled = true;
+            }
+
+            return;
+        }
+
         if (!IsControlPressed())
         {
             if (e.Key == VirtualKey.F)
@@ -248,7 +326,7 @@ public sealed partial class MainPage : Page
 
             if (e.Key == VirtualKey.G)
             {
-                if (ProfilesListView.SelectedItem is ProfileListItemViewModel currentFarm)
+                if (ProfilesGrid.SelectedItem is ProfileListItemViewModel currentFarm)
                 {
                     e.Handled = true;
                     ViewModel.ToggleFarmForItem(currentFarm);
@@ -259,7 +337,7 @@ public sealed partial class MainPage : Page
 
             if (e.Key == VirtualKey.T)
             {
-                if (ProfilesListView.SelectedItem is ProfileListItemViewModel currentTags)
+                if (ProfilesGrid.SelectedItem is ProfileListItemViewModel currentTags)
                 {
                     e.Handled = true;
                     _ = OpenTagsDialogForItemAsync(currentTags);
@@ -271,7 +349,7 @@ public sealed partial class MainPage : Page
 
         if (e.Key == Windows.System.VirtualKey.Space)
         {
-            if (ProfilesListView.SelectedItem is ProfileListItemViewModel current)
+            if (ProfilesGrid.SelectedItem is ProfileListItemViewModel current)
             {
                 e.Handled = true;
                 current.IsSelected = !current.IsSelected;
@@ -337,7 +415,7 @@ public sealed partial class MainPage : Page
         ViewModel.SetSortColumn(2);
     }
 
-    private void ProfilesListSorting(object sender, DataGridColumnEventArgs e)
+    private void ProfilesListSorting(object? sender, DataGridColumnEventArgs e)
     {
         _ = sender;
         if (e.Column?.Tag is null)
@@ -357,7 +435,7 @@ public sealed partial class MainPage : Page
 
         ViewModel.SetSortColumn(column);
 
-        foreach (var gridColumn in ProfilesListView.Columns)
+        foreach (var gridColumn in ProfilesGrid.Columns)
         {
             if (!ReferenceEquals(gridColumn, e.Column))
             {
@@ -366,143 +444,35 @@ public sealed partial class MainPage : Page
         }
 
         e.Column.SortDirection = nextDirection;
-        RefreshRealizedProfileRowVisuals();
+        ProfilesGrid.RefreshRowVisuals();
     }
 
-    private void ProfilesListLoadingRow(object sender, DataGridRowEventArgs e)
-    {
-        _ = sender;
-        var row = e.Row;
-        if (_realizedProfileRows.Add(row))
-        {
-            row.PointerEntered += ProfilesRowPointerEntered;
-            row.PointerExited += ProfilesRowPointerExited;
-        }
-
-        ApplyProfileRowVisual(row);
-    }
-
-    private void ProfilesListUnloadingRow(object sender, DataGridRowEventArgs e)
-    {
-        _ = sender;
-        var row = e.Row;
-        if (_realizedProfileRows.Remove(row))
-        {
-            row.PointerEntered -= ProfilesRowPointerEntered;
-            row.PointerExited -= ProfilesRowPointerExited;
-        }
-
-        _hoveredProfileRows.Remove(row);
-    }
-
-    private void ProfilesRowPointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        _ = e;
-        if (sender is DataGridRow row)
-        {
-            _hoveredProfileRows.Add(row);
-            ApplyProfileRowVisual(row);
-        }
-    }
-
-    private void ProfilesRowPointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        _ = e;
-        if (sender is DataGridRow row)
-        {
-            _hoveredProfileRows.Remove(row);
-            ApplyProfileRowVisual(row);
-        }
-    }
-
-    private void RefreshRealizedProfileRowVisuals()
-    {
-        foreach (var row in _realizedProfileRows.ToArray())
-        {
-            ApplyProfileRowVisual(row);
-        }
-    }
-
-    private void ApplyProfileRowVisual(DataGridRow row)
-    {
-        if (row.DataContext is not ProfileListItemViewModel item)
-        {
-            row.Background = _profilesRowIdleBrush;
-            ApplyProfileCellVisuals(row, _profilesRowIdleBrush);
-            return;
-        }
-
-        var isSelected = item.IsSelected;
-        var background = isSelected
-            ? _profilesRowSelectedBrush
-            : (_hoveredProfileRows.Contains(row) ? _profilesRowHoverBrush : _profilesRowIdleBrush);
-        row.Background = background;
-        ApplyProfileCellVisuals(row, background);
-    }
-
-    private void ApplyProfileCellVisuals(DataGridRow row, Brush background)
-    {
-        foreach (var cell in FindDescendants<DataGridCell>(row))
-        {
-            cell.Background = background;
-        }
-    }
-
-    private static IEnumerable<T> FindDescendants<T>(DependencyObject root) where T : DependencyObject
-    {
-        var childCount = VisualTreeHelper.GetChildrenCount(root);
-        for (var index = 0; index < childCount; index++)
-        {
-            var child = VisualTreeHelper.GetChild(root, index);
-            if (child is T typedChild)
-            {
-                yield return typedChild;
-            }
-
-            foreach (var descendant in FindDescendants<T>(child))
-            {
-                yield return descendant;
-            }
-        }
-    }
-
-    private void ContextFlyoutOpening(object sender, object e)
+    private void ContextFlyoutOpening(MenuFlyout sender, object e)
     {
         _ = sender;
         _ = e;
 
-        var selectedCount = GetSelectedProfileItems().Count;
-        var hasSelection = selectedCount > 0;
-        var isMulti = selectedCount > 1;
-        var isSingle = selectedCount == 1;
+        var selectedCount = GetContextSelectedProfileItems().Count;
+        ProfilesGrid.ApplyContextMenuState(selectedCount);
+    }
 
-        MenuOpen.Visibility = isSingle ? Visibility.Visible : Visibility.Collapsed;
-        MenuOpenSelected.Visibility = isMulti ? Visibility.Visible : Visibility.Collapsed;
+    private List<ProfileListItemViewModel> GetContextSelectedProfileItems()
+    {
+        var flagged = GetSelectedProfileItems();
+        if (flagged.Count > 0)
+        {
+            return flagged;
+        }
 
-        var profileActionsVisible = hasSelection ? Visibility.Visible : Visibility.Collapsed;
-        MenuIncognito.Visibility = profileActionsVisible;
-        MenuGemini.Visibility = profileActionsVisible;
-        MenuGmail.Visibility = profileActionsVisible;
-        MenuDrive.Visibility = profileActionsVisible;
-        MenuAccount.Visibility = profileActionsVisible;
-        MenuCompose.Visibility = profileActionsVisible;
-        MenuCopyEmail.Visibility = profileActionsVisible;
-        MenuOpenFolder.Visibility = profileActionsVisible;
-        MenuManageCategories.Visibility = profileActionsVisible;
+        var gridSelected = ProfilesGrid.GetGridSelectedItems();
+        if (gridSelected.Count > 0)
+        {
+            return gridSelected;
+        }
 
-        SeparatorAfterOpen.Visibility = hasSelection ? Visibility.Visible : Visibility.Collapsed;
-        SeparatorAfterGoogle.Visibility = hasSelection ? Visibility.Visible : Visibility.Collapsed;
-        SeparatorBeforeCreateProfile.Visibility = Visibility.Visible;
-
-        MenuIncognito.IsEnabled = hasSelection;
-        MenuGemini.IsEnabled = hasSelection;
-        MenuGmail.IsEnabled = hasSelection;
-        MenuDrive.IsEnabled = hasSelection;
-        MenuAccount.IsEnabled = hasSelection;
-        MenuCompose.IsEnabled = hasSelection;
-        MenuCopyEmail.IsEnabled = hasSelection;
-        MenuOpenFolder.IsEnabled = hasSelection;
-        MenuManageCategories.IsEnabled = hasSelection;
+        return ProfilesGrid.SelectedItem is ProfileListItemViewModel single
+            ? [single]
+            : [];
     }
 
     private void FavoriteClicked(object sender, RoutedEventArgs e)
@@ -663,14 +633,14 @@ public sealed partial class MainPage : Page
             return;
         }
 
-        var lockRequested = TerminalRememberToggleButton.IsChecked ?? false;
-        var accepted = await TerminalViewModel.SetLockStateAsync(lockRequested, TerminalInputBox.Text);
+        var lockRequested = QuickLinkBar.IsRememberChecked;
+        var accepted = await TerminalViewModel.SetLockStateAsync(lockRequested, QuickLinkBar.InputText);
         if (!accepted)
         {
-            TerminalRememberToggleButton.IsChecked = false;
+            QuickLinkBar.IsRememberChecked = false;
             UpdateTerminalRememberButtonVisual(false);
-            TerminalInputBox.IsEnabled = true;
-            TerminalInputBox.Text = string.Empty;
+            QuickLinkBar.IsInputEnabled = true;
+            QuickLinkBar.InputText = string.Empty;
             TerminalViewModel.UpdateSuggestions(string.Empty);
             UpdateTerminalRememberAvailability();
             await ShowDialogAsync("Quick Link", "Enter or select a valid quick link before locking.");
@@ -678,7 +648,7 @@ public sealed partial class MainPage : Page
         }
 
         UpdateTerminalRememberButtonVisual(lockRequested);
-        TerminalInputBox.IsEnabled = !lockRequested;
+        QuickLinkBar.IsInputEnabled = !lockRequested;
         UpdateTerminalRememberAvailability();
         SyncRotationAvailability(lockRequested);
     }
@@ -687,16 +657,16 @@ public sealed partial class MainPage : Page
     {
         _ = sender;
         _ = e;
-        if (!(TerminalRememberToggleButton.IsChecked ?? false))
+        if (!QuickLinkBar.IsRememberChecked)
         {
-            RotationToggleButton.IsChecked = false;
-            RotationToggleButton.IsEnabled = false;
+            QuickLinkBar.IsRotationChecked = false;
+            QuickLinkBar.IsRotationEnabled = false;
             ViewModel.RotationEnabled = false;
             UpdateRotationButtonVisual(false);
             return;
         }
 
-        var enabled = RotationToggleButton.IsChecked ?? false;
+        var enabled = QuickLinkBar.IsRotationChecked;
         ViewModel.RotationEnabled = enabled;
         UpdateRotationButtonVisual(enabled);
     }
@@ -806,7 +776,7 @@ public sealed partial class MainPage : Page
             return;
         }
 
-        if (!TerminalViewModel.TryResolveCurrentSnippetForEdit(TerminalInputBox.Text, out var snippet))
+        if (!TerminalViewModel.TryResolveCurrentSnippetForEdit(QuickLinkBar.InputText, out var snippet))
         {
             await ShowDialogAsync("Quick Link", "Select or enter a quick link to edit.");
             return;
@@ -862,7 +832,7 @@ public sealed partial class MainPage : Page
         {
             Content = "Favorites",
             IsChecked = selectionState.Favorites,
-            Margin = new Thickness(0, 0, 0, 8),
+            Margin = DesignMetrics.CategoryDialogPrimaryOptionMargin,
         };
 
         var farmCheckBox = new CheckBox
@@ -915,8 +885,7 @@ public sealed partial class MainPage : Page
     {
         _ = sender;
         args.Handled = true;
-        _ = SearchBox.Focus(FocusState.Programmatic);
-        SearchBox.SelectAll();
+        _ = TabsBar.FocusSearch();
     }
 
     private void EscapeAcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
@@ -958,7 +927,7 @@ public sealed partial class MainPage : Page
     private void ImportSnippetsAcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         _ = sender;
-        if (TerminalInputBox.FocusState == FocusState.Unfocused)
+        if (!QuickLinkBar.IsInputFocused)
         {
             return;
         }
@@ -1030,6 +999,13 @@ public sealed partial class MainPage : Page
         return null;
     }
 
+    private static bool IsInteractiveProfileCellElement(DependencyObject? source)
+    {
+        return FindAncestor<CheckBox>(source) is not null ||
+               FindAncestor<Button>(source) is not null ||
+               FindAncestor<Microsoft.UI.Xaml.Controls.Primitives.ToggleButton>(source) is not null;
+    }
+
     private static void RestoreFocus(UIElement? target)
     {
         if (target is null)
@@ -1093,7 +1069,7 @@ public sealed partial class MainPage : Page
 
         await TerminalViewModel.SaveSnippetFromEditorAsync(dialog.ResultSnippet, originalSnippet);
         var primaryUrl = dialog.ResultSnippet.Urls.FirstOrDefault() ?? dialog.ResultSnippet.Name;
-        TerminalInputBox.Text = primaryUrl;
+        QuickLinkBar.InputText = primaryUrl;
         TerminalViewModel.UpdateSuggestions(primaryUrl);
         UpdateTerminalRememberAvailability();
     }
@@ -1108,12 +1084,12 @@ public sealed partial class MainPage : Page
         try
         {
             TerminalViewModel = App.Services.GetRequiredService<TerminalViewModel>();
-            TerminalInputBox.ItemsSource = TerminalViewModel.Suggestions;
-            TerminalRememberToggleButton.IsChecked = TerminalViewModel.Remember;
+            QuickLinkBar.SuggestionsSource = TerminalViewModel.Suggestions;
+            QuickLinkBar.IsRememberChecked = TerminalViewModel.Remember;
             UpdateTerminalRememberButtonVisual(TerminalViewModel.Remember);
             UpdateTerminalRememberAvailability();
             SyncRotationAvailability(TerminalViewModel.Remember);
-            TerminalInputBox.IsEnabled = !TerminalViewModel.Remember;
+            QuickLinkBar.IsInputEnabled = !TerminalViewModel.Remember;
             TerminalViewModel.DialogRequested += ShowDialog;
             return true;
         }
@@ -1142,7 +1118,7 @@ public sealed partial class MainPage : Page
             await _terminalLoadTask;
             if (updateSuggestionsAfterLoad)
             {
-                TerminalViewModel.UpdateSuggestions(TerminalInputBox.Text);
+                TerminalViewModel.UpdateSuggestions(QuickLinkBar.InputText);
             }
         }
         catch (Exception ex)
@@ -1154,45 +1130,40 @@ public sealed partial class MainPage : Page
 
     private void UpdateTerminalRememberButtonVisual(bool locked)
     {
-        TerminalRememberIcon.Glyph = locked ? "\uE72E" : "\uE785";
-        TerminalRememberToggleButton.Background = ResolveBrush(
-            locked ? "SelectionBrush" : "PanelBackdropBaseBrush",
-            locked ? "#26FFFFFF" : "#191919");
-        ToolTipService.SetToolTip(
-            TerminalRememberToggleButton,
-            new ToolTip { Content = locked ? "Unlock quick link" : "Lock quick link" });
+        QuickLinkBar.SetRememberVisual(
+            locked ? "\uE72E" : "\uE785",
+            DesignBrushResolver.ResolveBrush(
+                locked ? DesignBrushTokens.SelectionBrushKey : DesignBrushTokens.PanelBackdropBaseBrushKey,
+                locked ? DesignBrushTokens.ToggleActiveFallbackHex : DesignBrushTokens.ToggleInactiveFallbackHex),
+            locked ? "Unlock quick link" : "Lock quick link");
     }
 
     private void UpdateTerminalRememberAvailability()
     {
-        var hasQuickLinkText = !string.IsNullOrWhiteSpace(TerminalInputBox.Text);
-        var isLocked = TerminalRememberToggleButton.IsChecked ?? false;
-        TerminalRememberToggleButton.IsEnabled = hasQuickLinkText || isLocked;
+        var hasQuickLinkText = !string.IsNullOrWhiteSpace(QuickLinkBar.InputText);
+        var isLocked = QuickLinkBar.IsRememberChecked;
+        QuickLinkBar.IsRememberEnabled = hasQuickLinkText || isLocked;
     }
 
     private void UpdateRotationButtonVisual(bool enabled)
     {
-        RotationToggleButton.Background = ResolveBrush(
-            enabled ? "SelectionBrush" : "PanelBackdropBaseBrush",
-            enabled ? "#26FFFFFF" : "#191919");
-        ToolTipService.SetToolTip(
-            RotationToggleButton,
-            new ToolTip
-            {
-                Content = RotationToggleButton.IsEnabled
-                    ? (enabled ? "Disable rotation" : "Enable rotation")
-                    : "Enable Lock to use rotation",
-            });
+        QuickLinkBar.SetRotationVisual(
+            DesignBrushResolver.ResolveBrush(
+                enabled ? DesignBrushTokens.SelectionBrushKey : DesignBrushTokens.PanelBackdropBaseBrushKey,
+                enabled ? DesignBrushTokens.ToggleActiveFallbackHex : DesignBrushTokens.ToggleInactiveFallbackHex),
+            QuickLinkBar.IsRotationEnabled
+                ? (enabled ? "Disable rotation" : "Enable rotation")
+                : "Enable Lock to use rotation");
     }
 
     private void SyncRotationAvailability(bool lockEnabled)
     {
-        RotationToggleButton.IsEnabled = lockEnabled;
+        QuickLinkBar.IsRotationEnabled = lockEnabled;
         if (!lockEnabled)
         {
-            if (RotationToggleButton.IsChecked ?? false)
+            if (QuickLinkBar.IsRotationChecked)
             {
-                RotationToggleButton.IsChecked = false;
+                QuickLinkBar.IsRotationChecked = false;
             }
 
             ViewModel.RotationEnabled = false;
@@ -1200,41 +1171,8 @@ public sealed partial class MainPage : Page
             return;
         }
 
-        RotationToggleButton.IsChecked = ViewModel.RotationEnabled;
+        QuickLinkBar.IsRotationChecked = ViewModel.RotationEnabled;
         UpdateRotationButtonVisual(ViewModel.RotationEnabled);
-    }
-
-    private SolidColorBrush ResolveBrush(string resourceKey, string fallbackHex)
-    {
-        if (Microsoft.UI.Xaml.Application.Current.Resources.TryGetValue(resourceKey, out var resource) &&
-            resource is SolidColorBrush brush)
-        {
-            return brush;
-        }
-
-        return new SolidColorBrush(ParseColor(fallbackHex));
-    }
-
-    private static Windows.UI.Color ParseColor(string hex)
-    {
-        if (hex.Length == 7)
-        {
-            return new Windows.UI.Color
-            {
-                A = 0xFF,
-                R = Convert.ToByte(hex[1..3], 16),
-                G = Convert.ToByte(hex[3..5], 16),
-                B = Convert.ToByte(hex[5..7], 16),
-            };
-        }
-
-        return new Windows.UI.Color
-        {
-            A = Convert.ToByte(hex[1..3], 16),
-            R = Convert.ToByte(hex[3..5], 16),
-            G = Convert.ToByte(hex[5..7], 16),
-            B = Convert.ToByte(hex[7..9], 16),
-        };
     }
 
     private async Task ImportFromClipboardAsync()
@@ -1274,7 +1212,7 @@ public sealed partial class MainPage : Page
             return;
         }
 
-        TerminalInputBox.Text = text ?? string.Empty;
+        QuickLinkBar.InputText = text ?? string.Empty;
         TerminalViewModel.ApplyPostLaunchInput(text ?? string.Empty);
         UpdateTerminalRememberAvailability();
     }
@@ -1283,7 +1221,7 @@ public sealed partial class MainPage : Page
     {
         ViewModel.UpdateSelection(GetSelectedProfileItems());
         UpdateSelectAllProfilesCheckBoxState();
-        RefreshRealizedProfileRowVisuals();
+        ProfilesGrid.RefreshRowVisuals();
     }
 
     private void ClearProfileSelections()
@@ -1296,81 +1234,19 @@ public sealed partial class MainPage : Page
 
     private void UpdateSelectAllProfilesCheckBoxState()
     {
-        if (_selectAllProfilesCheckBox is null)
-        {
-            return;
-        }
-
         var totalCount = GetProfileItems().Count;
         var selectedCount = GetSelectedProfileItems().Count;
-
-        _updatingSelectAllProfilesCheckBox = true;
-        _selectAllProfilesCheckBox.IsEnabled = totalCount > 0;
-        if (selectedCount == 0)
-        {
-            _selectAllProfilesCheckBox.IsChecked = false;
-        }
-        else if (totalCount > 0 && selectedCount == totalCount)
-        {
-            _selectAllProfilesCheckBox.IsChecked = true;
-        }
-        else
-        {
-            _selectAllProfilesCheckBox.IsChecked = null;
-        }
-        _updatingSelectAllProfilesCheckBox = false;
-    }
-
-    private void SelectAllProfilesCheckBoxLoaded(object sender, RoutedEventArgs e)
-    {
-        _ = e;
-        if (sender is not CheckBox checkBox)
-        {
-            return;
-        }
-
-        _selectAllProfilesCheckBox = checkBox;
-        UpdateSelectAllProfilesCheckBoxState();
-    }
-
-    private void ConfigureProfilesGridAppearance()
-    {
-        ProfilesListView.CellStyle = BuildProfilesGridCellStyle();
-    }
-
-    private static Style BuildProfilesGridCellStyle()
-    {
-        var style = new Style(typeof(DataGridCell));
-        style.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0)));
-        style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(8, 0, 8, 0)));
-        style.Setters.Add(new Setter(Control.BackgroundProperty, new SolidColorBrush(ParseColor("#00000000"))));
-        style.Setters.Add(new Setter(Control.UseSystemFocusVisualsProperty, false));
-        style.Setters.Add(new Setter(Control.FocusVisualPrimaryThicknessProperty, new Thickness(0)));
-        style.Setters.Add(new Setter(Control.FocusVisualSecondaryThicknessProperty, new Thickness(0)));
-        style.Setters.Add(new Setter(Control.FocusVisualPrimaryBrushProperty, new SolidColorBrush(ParseColor("#00000000"))));
-        style.Setters.Add(new Setter(Control.FocusVisualSecondaryBrushProperty, new SolidColorBrush(ParseColor("#00000000"))));
-        return style;
+        ProfilesGrid.UpdateSelectAllState(totalCount, selectedCount);
     }
 
     private void UpdateCategoryTabs(ProfileCategoryTab activeTab)
     {
-        SetCategoryTabVisual(AllTabText, AllTabUnderline, activeTab == ProfileCategoryTab.All);
-        SetCategoryTabVisual(FavoritesTabText, FavoritesTabUnderline, activeTab == ProfileCategoryTab.Favorites);
-        SetCategoryTabVisual(FarmTabText, FarmTabUnderline, activeTab == ProfileCategoryTab.Farm);
-    }
-
-    private static void SetCategoryTabVisual(TextBlock textBlock, Border underline, bool isActive)
-    {
-        textBlock.FontWeight = isActive ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
-        textBlock.Opacity = isActive ? 1.0 : 0.7;
-        underline.Opacity = isActive ? 1.0 : 0.0;
+        TabsBar.ApplyActiveTab(activeTab);
     }
 
     private List<ProfileListItemViewModel> GetProfileItems()
     {
-        return ProfilesListView.ItemsSource is IEnumerable<ProfileListItemViewModel> items
-            ? items.ToList()
-            : [];
+        return ProfilesGrid.GetBoundItems();
     }
 
     private List<ProfileListItemViewModel> GetSelectedProfileItems()

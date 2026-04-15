@@ -1,8 +1,10 @@
 using AiteProfiles.Runtime;
 using AiteProfiles.Core.Configuration;
+using AiteProfiles.Core.Design;
 using AiteProfiles.Core.Win32;
 using AiteProfiles.Views.Pages;
 using Microsoft.Extensions.Logging;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
@@ -17,13 +19,6 @@ namespace AiteProfiles;
 
 public sealed partial class MainWindow : Window
 {
-    // Width derived from current MainPage content geometry (columns + paddings + list border + scrollbar reserve).
-    private const int ContentWindowWidth = 640;
-    private const int MinimumWindowHeight = 420;
-    private const int PopupBottomMargin = 10;
-    private const int PopupHiddenOffset = 24;
-    private const int PopupAnimationDurationMs = 180;
-    private const int PopupAnimationFrameMs = 8;
     private const int GwlExStyle = -20;
     private const uint MonitorDefaultToNearest = 0x00000002;
     private const uint WsExToolWindow = 0x00000080;
@@ -40,9 +35,8 @@ public sealed partial class MainWindow : Window
     private bool _isShuttingDown;
     private bool _trayBindingsInitialized;
     private bool _trayPopupActive;
-    private DateTimeOffset _suppressAutoHideUntil = DateTimeOffset.MinValue;
+    private DispatcherQueueTimer? _focusMonitorTimer;
     private DateTimeOffset _lastSignalToggleAt = DateTimeOffset.MinValue;
-    private static readonly TimeSpan SignalToggleDebounce = TimeSpan.FromMilliseconds(200);
     private const string WindowGeometryKeyPrefix = "window/geometry";
     private int _showAnimationToken;
 
@@ -81,12 +75,12 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        _suppressAutoHideUntil = DateTimeOffset.UtcNow.AddSeconds(2);
         PositionPopup(preShowHidden: true);
         _appWindow?.Show();
         SetTrayPopupActive(_closeToTray);
         this.Activate();
         WindowActivationService.BringToFront(this);
+        StartFocusMonitor();
         _ = AnimatePopupInAsync();
     }
 
@@ -97,6 +91,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        StopFocusMonitor();
         SetTrayPopupActive(false);
         _appWindow?.Hide();
     }
@@ -126,13 +121,40 @@ public sealed partial class MainWindow : Window
         }
 
         var now = DateTimeOffset.UtcNow;
-        if ((now - _lastSignalToggleAt) < SignalToggleDebounce)
+        if ((now - _lastSignalToggleAt) < DesignMetrics.SignalToggleDebounce)
         {
             return;
         }
 
         _lastSignalToggleAt = now;
         ToggleWindow();
+    }
+
+    public void ShowFromSignal()
+    {
+        if (_isShuttingDown)
+        {
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        if ((now - _lastSignalToggleAt) < DesignMetrics.SignalToggleDebounce)
+        {
+            return;
+        }
+
+        _lastSignalToggleAt = now;
+
+        if (_appWindow?.IsVisible == true)
+        {
+            SetTrayPopupActive(_closeToTray);
+            this.Activate();
+            WindowActivationService.BringToFront(this);
+            StartFocusMonitor();
+            return;
+        }
+
+        ShowWindow();
     }
 
     public void QuitApplication()
@@ -167,8 +189,8 @@ public sealed partial class MainWindow : Window
             }
 
             _appWindow.TitleBar.ExtendsContentIntoTitleBar = true;
-            _appWindow.TitleBar.ButtonBackgroundColor = Windows.UI.Color.FromArgb(0, 0, 0, 0);
-            _appWindow.TitleBar.ButtonInactiveBackgroundColor = Windows.UI.Color.FromArgb(0, 0, 0, 0);
+            _appWindow.TitleBar.ButtonBackgroundColor = DesignMetrics.TransparentColor;
+            _appWindow.TitleBar.ButtonInactiveBackgroundColor = DesignMetrics.TransparentColor;
         }
 
         this.ExtendsContentIntoTitleBar = true;
@@ -180,12 +202,12 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            // Uniform panel color requested: disable translucent system backdrop.
-            this.SystemBackdrop = null;
+            this.SystemBackdrop = new MicaBackdrop();
         }
         catch (Exception ex)
         {
-            _logger.LogDebug(ex, "System backdrop is unavailable; fallback to custom overlay background.");
+            this.SystemBackdrop = null;
+            _logger.LogDebug(ex, "System backdrop is unavailable; fallback to custom background.");
         }
     }
 
@@ -285,11 +307,17 @@ public sealed partial class MainWindow : Window
 
         if (args.WindowActivationState == WindowActivationState.Deactivated &&
             _closeToTray &&
-            DateTimeOffset.UtcNow >= _suppressAutoHideUntil &&
             _appWindow?.IsVisible == true)
         {
             HideWindow();
             return;
+        }
+
+        if (args.WindowActivationState != WindowActivationState.Deactivated &&
+            _closeToTray &&
+            _appWindow?.IsVisible == true)
+        {
+            StartFocusMonitor();
         }
 
         _trayIconService.Show();
@@ -372,8 +400,8 @@ public sealed partial class MainWindow : Window
 
             if (xObj is int x && yObj is int y && hObj is int h && h > 200)
             {
-                var targetHeight = Math.Max(h, MinimumWindowHeight);
-                _appWindow.Resize(new Windows.Graphics.SizeInt32(ContentWindowWidth, targetHeight));
+                var targetHeight = Math.Max(h, GetPanelMinHeight());
+                _appWindow.Resize(new Windows.Graphics.SizeInt32(GetPanelWidth(), targetHeight));
                 _ = x;
                 _ = y;
                 PositionPopup(preShowHidden: false);
@@ -394,14 +422,42 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            var height = Math.Max(_appWindow.Size.Height, MinimumWindowHeight);
-            _appWindow.Resize(new Windows.Graphics.SizeInt32(ContentWindowWidth, height));
+            var height = Math.Max(_appWindow.Size.Height, GetPanelMinHeight());
+            _appWindow.Resize(new Windows.Graphics.SizeInt32(GetPanelWidth(), height));
             PositionPopup(preShowHidden: false);
         }
         catch (Exception ex)
         {
             _logger.LogDebug(ex, "Failed to apply content-sized window width.");
         }
+    }
+
+    private static int GetPanelWidth()
+    {
+        if (Microsoft.UI.Xaml.Application.Current.Resources.TryGetValue("PanelWidth", out var resource))
+        {
+            return resource switch
+            {
+                int value => value,
+                _ => 640,
+            };
+        }
+
+        return 640;
+    }
+
+    private static int GetPanelMinHeight()
+    {
+        if (Microsoft.UI.Xaml.Application.Current.Resources.TryGetValue("PanelMinHeight", out var resource))
+        {
+            return resource switch
+            {
+                int value => value,
+                _ => 420,
+            };
+        }
+
+        return 420;
     }
 
     private void PositionPopup(bool preShowHidden)
@@ -422,8 +478,8 @@ public sealed partial class MainWindow : Window
             }
 
             var x = work.Left + Math.Max(0, (work.Right - work.Left - width) / 2);
-            var targetY = work.Bottom - height - PopupBottomMargin;
-            var y = preShowHidden ? work.Bottom + PopupHiddenOffset : targetY;
+            var targetY = work.Bottom - height - DesignMetrics.PopupBottomMargin;
+            var y = preShowHidden ? work.Bottom + DesignMetrics.PopupHiddenOffset : targetY;
             _appWindow.Move(new Windows.Graphics.PointInt32(x, y));
         }
         catch (Exception ex)
@@ -451,8 +507,8 @@ public sealed partial class MainWindow : Window
             }
 
             var x = work.Left + Math.Max(0, (work.Right - work.Left - width) / 2);
-            var startY = work.Bottom + PopupHiddenOffset;
-            var targetY = work.Bottom - height - PopupBottomMargin;
+            var startY = work.Bottom + DesignMetrics.PopupHiddenOffset;
+            var targetY = work.Bottom - height - DesignMetrics.PopupBottomMargin;
             if (startY <= targetY)
             {
                 _appWindow.Move(new Windows.Graphics.PointInt32(x, targetY));
@@ -460,14 +516,14 @@ public sealed partial class MainWindow : Window
             }
 
             var elapsed = 0;
-            while (elapsed < PopupAnimationDurationMs && token == _showAnimationToken && !_isShuttingDown)
+            while (elapsed < DesignMetrics.PopupAnimationDurationMs && token == _showAnimationToken && !_isShuttingDown)
             {
-                var t = Math.Clamp((double)elapsed / PopupAnimationDurationMs, 0.0, 1.0);
+                var t = Math.Clamp((double)elapsed / DesignMetrics.PopupAnimationDurationMs, 0.0, 1.0);
                 var eased = 1.0 - Math.Pow(1.0 - t, 3.0);
                 var y = startY - (int)Math.Round((startY - targetY) * eased);
                 _appWindow.Move(new Windows.Graphics.PointInt32(x, y));
-                await Task.Delay(PopupAnimationFrameMs).ConfigureAwait(true);
-                elapsed += PopupAnimationFrameMs;
+                await Task.Delay(DesignMetrics.PopupAnimationFrameMs).ConfigureAwait(true);
+                elapsed += DesignMetrics.PopupAnimationFrameMs;
             }
 
             if (token == _showAnimationToken && !_isShuttingDown)
@@ -507,6 +563,56 @@ public sealed partial class MainWindow : Window
         if (_appWindow?.Presenter is OverlappedPresenter presenter)
         {
             presenter.IsAlwaysOnTop = _trayPopupActive;
+        }
+    }
+
+    private void StartFocusMonitor()
+    {
+        if (_isShuttingDown || !_closeToTray)
+        {
+            return;
+        }
+
+        _focusMonitorTimer ??= DispatcherQueue.CreateTimer();
+        _focusMonitorTimer.Interval = DesignMetrics.FocusMonitorInterval;
+        _focusMonitorTimer.IsRepeating = true;
+        _focusMonitorTimer.Tick -= HandleFocusMonitorTick;
+        _focusMonitorTimer.Tick += HandleFocusMonitorTick;
+        if (!_focusMonitorTimer.IsRunning)
+        {
+            _focusMonitorTimer.Start();
+        }
+    }
+
+    private void StopFocusMonitor()
+    {
+        if (_focusMonitorTimer?.IsRunning == true)
+        {
+            _focusMonitorTimer.Stop();
+        }
+    }
+
+    private void HandleFocusMonitorTick(DispatcherQueueTimer sender, object args)
+    {
+        _ = sender;
+        _ = args;
+
+        if (_isShuttingDown || !_closeToTray || _appWindow?.IsVisible != true)
+        {
+            StopFocusMonitor();
+            return;
+        }
+
+        var hwnd = WindowNative.GetWindowHandle(this);
+        if (hwnd == 0)
+        {
+            return;
+        }
+
+        var foreground = GetForegroundWindow();
+        if (foreground != 0 && foreground != hwnd)
+        {
+            HideWindow();
         }
     }
 
@@ -556,6 +662,9 @@ public sealed partial class MainWindow : Window
 
     [DllImport("user32.dll")]
     private static extern nint MonitorFromWindow(nint hwnd, uint dwFlags);
+
+    [DllImport("user32.dll")]
+    private static extern nint GetForegroundWindow();
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
