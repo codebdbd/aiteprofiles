@@ -72,10 +72,12 @@ public static class WorkersValidationHooks
     {
         public IReadOnlyList<ProfileScanRow> ScanProfiles(
             IReadOnlyDictionary<string, CacheProfileEntry>? cache = null,
-            bool includeStats = true)
+            bool includeStats = true,
+            System.Threading.CancellationToken cancellationToken = default)
         {
             _ = cache;
             _ = includeStats;
+            _ = cancellationToken;
             return
             [
                 new ProfileScanRow
@@ -94,11 +96,13 @@ public static class WorkersValidationHooks
     {
         public IReadOnlyList<ProfileScanRow> ScanProfiles(
             IReadOnlyDictionary<string, CacheProfileEntry>? cache = null,
-            bool includeStats = true)
+            bool includeStats = true,
+            System.Threading.CancellationToken cancellationToken = default)
         {
             _ = cache;
             _ = includeStats;
-            throw new InvalidOperationException("scan boom");
+            _ = cancellationToken;
+            throw new InvalidOperationException("Simulated scanner failure");
         }
     }
 }

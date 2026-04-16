@@ -194,26 +194,26 @@ public sealed partial class MainPage : Page
 
     private void ProfilesSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        var flaggedItems = GetSelectedProfileItems();
-        if (flaggedItems.Count > 0)
-        {
-            ViewModel.UpdateSelection(flaggedItems);
-            UpdateSelectAllProfilesCheckBoxState();
-            ProfilesGrid.RefreshRowVisuals();
-            return;
-        }
-
-        ViewModel.UpdateSelection(ProfilesGrid.GetGridSelectedItems());
+        var selection = GetSelectedProfileItems();
+        ViewModel.UpdateSelection(selection);
         UpdateSelectAllProfilesCheckBoxState();
-        ProfilesGrid.RefreshRowVisuals();
+        UpdateLaunchButtonState();
+        
+        // Defer context menu state update to let the UI thread breathe
+        _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            ProfilesGrid.ApplyContextMenuState(selection.Count);
+        });
     }
 
     private void ProfileCheckBoxClicked(object sender, RoutedEventArgs e)
     {
-        if (sender is not CheckBox { Tag: ProfileListItemViewModel item })
+        if (sender is not CheckBox cb || cb.Tag is not ProfileListItemViewModel item)
         {
             return;
         }
+
+        item.IsSelected = cb.IsChecked ?? false;
 
         if (ProfilesGrid.SelectedItem is null)
         {
@@ -269,8 +269,8 @@ public sealed partial class MainPage : Page
             dataGrid.SelectedItem = profileItem;
             dataGrid.SelectedItems.Clear();
             dataGrid.SelectedItems.Add(profileItem);
-            ViewModel.UpdateSelection([profileItem]);
-            ProfilesGrid.RefreshRowVisuals();
+            // ViewModel.UpdateSelection is called via ProfilesSelectionChanged
+            // Refresh visuals is handled via HandleSelectionChanged in ProfilesGrid
         }
     }
 
@@ -448,9 +448,7 @@ public sealed partial class MainPage : Page
     {
         _ = sender;
         _ = e;
-
-        var selectedCount = GetContextSelectedProfileItems().Count;
-        ProfilesGrid.ApplyContextMenuState(selectedCount);
+        // Selection state is already updated in ProfilesSelectionChanged or ProfilesListRightTapped.
     }
 
     private List<ProfileListItemViewModel> GetContextSelectedProfileItems()
@@ -660,12 +658,14 @@ public sealed partial class MainPage : Page
             QuickLinkBar.IsRotationEnabled = false;
             ViewModel.RotationEnabled = false;
             UpdateRotationButtonVisual(false);
+            UpdateLaunchButtonState();
             return;
         }
 
         var enabled = QuickLinkBar.IsRotationChecked;
         ViewModel.RotationEnabled = enabled;
         UpdateRotationButtonVisual(enabled);
+        UpdateLaunchButtonState();
     }
 
     private async void TerminalImportClicked(object sender, RoutedEventArgs e)
@@ -1170,6 +1170,7 @@ public sealed partial class MainPage : Page
 
         QuickLinkBar.IsRotationChecked = ViewModel.RotationEnabled;
         UpdateRotationButtonVisual(ViewModel.RotationEnabled);
+        UpdateLaunchButtonState();
     }
 
     private async Task ImportFromClipboardAsync()
@@ -1219,6 +1220,34 @@ public sealed partial class MainPage : Page
         ViewModel.UpdateSelection(GetSelectedProfileItems());
         UpdateSelectAllProfilesCheckBoxState();
         ProfilesGrid.RefreshRowVisuals();
+        UpdateLaunchButtonState();
+    }
+
+    private void UpdateLaunchButtonState()
+    {
+        var selectedCount = GetSelectedProfileItems().Count;
+        var isRotation = QuickLinkBar.IsRotationChecked;
+        
+        string text;
+        string tooltip;
+
+        if (isRotation)
+        {
+            text = "Next Slot";
+            tooltip = "Launch link in the next available rotation profile (Enter)";
+        }
+        else if (selectedCount > 1)
+        {
+            text = $"Launch ({selectedCount})";
+            tooltip = $"Launch link in {selectedCount} selected profiles (Enter)";
+        }
+        else
+        {
+            text = "Launch";
+            tooltip = "Launch link in selected profile (Enter)";
+        }
+
+        QuickLinkBar.SetStartButtonText(text, tooltip);
     }
 
     private void ClearProfileSelections()
@@ -1241,15 +1270,24 @@ public sealed partial class MainPage : Page
         TabsBar.ApplyActiveTab(activeTab);
     }
 
-    private List<ProfileListItemViewModel> GetProfileItems()
+    private IReadOnlyList<ProfileListItemViewModel> GetProfileItems()
     {
-        return ProfilesGrid.GetBoundItems();
+        return ViewModel.FilteredProfiles;
     }
 
     private List<ProfileListItemViewModel> GetSelectedProfileItems()
     {
-        return GetProfileItems()
-            .Where(static item => item.IsSelected)
-            .ToList();
+        var items = GetProfileItems();
+        var selected = ProfilesGrid.SelectedItems.OfType<ProfileListItemViewModel>().ToHashSet();
+        
+        foreach (var item in items)
+        {
+            if (item.IsSelected)
+            {
+                selected.Add(item);
+            }
+        }
+        
+        return selected.ToList();
     }
 }

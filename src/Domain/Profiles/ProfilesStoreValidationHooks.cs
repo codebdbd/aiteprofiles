@@ -43,9 +43,13 @@ public static class ProfilesStoreValidationHooks
 
     private sealed class FakeScanner : IProfileScanner
     {
-        public IReadOnlyList<ProfileScanRow> ScanProfiles(IReadOnlyDictionary<string, CacheProfileEntry>? cache = null, bool includeStats = true)
+        public IReadOnlyList<ProfileScanRow> ScanProfiles(
+            IReadOnlyDictionary<string, CacheProfileEntry>? cache = null,
+            bool includeStats = true,
+            System.Threading.CancellationToken cancellationToken = default)
         {
             _ = cache;
+            _ = cancellationToken;
             return
             [
                 new ProfileScanRow

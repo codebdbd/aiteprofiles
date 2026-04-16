@@ -10,13 +10,7 @@
     xmlns:controlsPrimitives="using:CommunityToolkit.WinUI.UI.Controls.Primitives"
     xmlns:viewModels="using:AiteProfiles.ViewModels"
     mc:Ignorable="d">
-    <Grid Padding="12"
-          Background="{StaticResource Bg0Brush}">
-        <Grid.ChildrenTransitions>
-            <TransitionCollection>
-                <EntranceThemeTransition FromVerticalOffset="20" />
-            </TransitionCollection>
-        </Grid.ChildrenTransitions>
+    <Grid Background="{StaticResource Bg1Brush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -25,22 +19,22 @@
 
         <components:ProfilesTabsBar Grid.Row="0"
                                     x:Name="TabsBar"
-                                    Margin="0,0,0,8" />
+                                    Margin="24,12,24,0" />
 
         <components:ProfilesGrid Grid.Row="1"
                                  x:Name="ProfilesGrid"
-                                 Margin="0,0,0,8" />
+                                 Margin="24,8,24,0" />
 
         <components:QuickLinkBar Grid.Row="2"
                                  x:Name="QuickLinkBar"
+                                 Margin="24,12,24,24"
                                  StartClicked="StartLaunchClicked" />
 
-        <!-- Overlay drag region to avoid layout displacement -->
+        <!-- Overlay drag region -->
         <Border Grid.RowSpan="3"
                 x:Name="DragRegionHost"
                 Background="Transparent"
                 VerticalAlignment="Top"
-                Height="12"
-                Margin="-12,-12,-12,0" />
+                Height="32" />
     </Grid>
 </Page>

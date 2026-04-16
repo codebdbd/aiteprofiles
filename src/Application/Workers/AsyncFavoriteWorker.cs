@@ -1,6 +1,7 @@
 using AiteProfiles.Domain.Profiles;
 using Microsoft.Extensions.Logging;
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace AiteProfiles.Application.Workers;
@@ -19,14 +20,19 @@ public sealed class AsyncFavoriteWorker
     public event Action? Done;
     public event Action<string>? Fail;
 
-    public Task RunOnBackgroundAsync() => Task.Run(Run);
+    public Task RunOnBackgroundAsync(CancellationToken cancellationToken = default) => Task.Run(() => Run(cancellationToken), cancellationToken);
 
-    public void Run()
+    public void Run(CancellationToken cancellationToken = default)
     {
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
             _store.PersistFavorites();
             Done?.Invoke();
+        }
+        catch (OperationCanceledException)
+        {
+            _logger.LogInformation("AsyncFavoriteWorker cancelled");
         }
         catch (Exception ex)
         {

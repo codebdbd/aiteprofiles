@@ -227,14 +227,19 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         _selectedProfiles = selected.Where(static item => item is not null).Distinct().ToList();
         UpdateFavoriteTargetForSelection();
-        OnPropertyChanged(nameof(CanShowOpenSingleActions));
-        OnPropertyChanged(nameof(CanOpenMultiActions));
-        OnPropertyChanged(nameof(CanCopyEmail));
-        OnPropertyChanged(nameof(CanToggleFavorite));
-        OnPropertyChanged(nameof(SelectedProfileFolder));
-        OnPropertyChanged(nameof(FavoriteMenuText));
-        StartLaunchCommand.NotifyCanExecuteChanged();
-        NotifyCommandCanExecuteChanged();
+        
+        // Use PostToUi to batch property changes and command updates
+        PostToUi(() =>
+        {
+            OnPropertyChanged(nameof(CanShowOpenSingleActions));
+            OnPropertyChanged(nameof(CanOpenMultiActions));
+            OnPropertyChanged(nameof(CanCopyEmail));
+            OnPropertyChanged(nameof(CanToggleFavorite));
+            OnPropertyChanged(nameof(SelectedProfileFolder));
+            OnPropertyChanged(nameof(FavoriteMenuText));
+            StartLaunchCommand.NotifyCanExecuteChanged();
+            NotifyCommandCanExecuteChanged();
+        });
     }
 
     public void SetActiveCategory(ProfileCategoryTab category)
@@ -607,10 +612,63 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private void ReplaceFilteredCollection(IReadOnlyList<ProfileListItemViewModel> items)
     {
         FilteredProfiles.CollectionChanged -= HandleFilteredProfilesChanged;
-        FilteredProfiles.Clear();
-        foreach (var item in items)
+
+        var currentItems = FilteredProfiles.ToList();
+        var targetItems = items;
+
+        // Simple diffing: update existing, remove old, add new
+        var currentKeys = currentItems.Select(static p => BuildKey(p.Folder, p.Path)).ToHashSet(StringComparer.Ordinal);
+        var targetKeys = targetItems.Select(static p => BuildKey(p.Folder, p.Path)).ToHashSet(StringComparer.Ordinal);
+
+        // 1. Remove items not in target
+        for (var i = FilteredProfiles.Count - 1; i >= 0; i--)
         {
-            FilteredProfiles.Add(item);
+            var item = FilteredProfiles[i];
+            if (!targetKeys.Contains(BuildKey(item.Folder, item.Path)))
+            {
+                FilteredProfiles.RemoveAt(i);
+            }
+        }
+
+        // 2. Add or Move items to match target order
+        for (var i = 0; i < targetItems.Count; i++)
+        {
+            var targetItem = targetItems[i];
+            var targetKey = BuildKey(targetItem.Folder, targetItem.Path);
+
+            if (i < FilteredProfiles.Count)
+            {
+                var currentKey = BuildKey(FilteredProfiles[i].Folder, FilteredProfiles[i].Path);
+                if (currentKey == targetKey)
+                {
+                    // Already in correct position, the item itself is updated in ReloadFromStore
+                    continue;
+                }
+
+                // Find where it is and move it, or insert it
+                var existingIndex = -1;
+                for (var j = i + 1; j < FilteredProfiles.Count; j++)
+                {
+                    if (BuildKey(FilteredProfiles[j].Folder, FilteredProfiles[j].Path) == targetKey)
+                    {
+                        existingIndex = j;
+                        break;
+                    }
+                }
+
+                if (existingIndex != -1)
+                {
+                    FilteredProfiles.Move(existingIndex, i);
+                }
+                else
+                {
+                    FilteredProfiles.Insert(i, targetItem);
+                }
+            }
+            else
+            {
+                FilteredProfiles.Add(targetItem);
+            }
         }
 
         FilteredProfiles.CollectionChanged += HandleFilteredProfilesChanged;

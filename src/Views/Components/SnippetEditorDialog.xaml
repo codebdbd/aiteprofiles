@@ -10,52 +10,70 @@
     DefaultButton="Primary"
     mc:Ignorable="d">
 
-    <Grid RowSpacing="{StaticResource PageRowSpacing}">
+    <Grid RowSpacing="{StaticResource PageRowSpacing}" MinWidth="450" Margin="4">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" /> <!-- Name Header -->
+            <RowDefinition Height="Auto" /> <!-- Name Input -->
+            <RowDefinition Height="Auto" /> <!-- Tags Header -->
+            <RowDefinition Height="Auto" /> <!-- Tags Input Group -->
+            <RowDefinition Height="Auto" /> <!-- Tags List -->
+            <RowDefinition Height="Auto" /> <!-- Addresses Header -->
+            <RowDefinition Height="Auto" /> <!-- Addresses Input Group -->
+            <RowDefinition Height="Auto" /> <!-- Addresses List -->
         </Grid.RowDefinitions>
 
-        <TextBlock Grid.Row="0" Text="Name" />
+        <!-- Section: Name -->
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8">
+            <FontIcon Glyph="&#xE8A5;" FontSize="16" FontFamily="Segoe Fluent Icons" Foreground="{StaticResource AccentBrush}" />
+            <TextBlock Text="Link Name" FontWeight="SemiBold" VerticalAlignment="Center" />
+        </StackPanel>
+        
         <TextBox Grid.Row="1"
                  x:Name="NameTextBox"
-                 PlaceholderText="Name (example: Gemini)" />
+                 PlaceholderText="e.g. Gemini, ChatGPT, Google Search"
+                 HorizontalAlignment="Stretch" />
 
-        <TextBlock Grid.Row="2" Text="Tags" />
-        <Grid Grid.Row="3" ColumnSpacing="{StaticResource ControlSpacing}">
+        <!-- Section: Tags -->
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+            <FontIcon Glyph="&#xE8EC;" FontSize="16" FontFamily="Segoe Fluent Icons" Foreground="{StaticResource AccentBrush}" />
+            <TextBlock Text="Categories / Tags" FontWeight="SemiBold" VerticalAlignment="Center" />
+        </StackPanel>
+
+        <Grid Grid.Row="3" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <AutoSuggestBox Grid.Column="0"
                             x:Name="TagInputBox"
-                            PlaceholderText="Tags: one or many (chat, video | image)"
+                            PlaceholderText="Enter tags (e.g. AI, Work, Search)"
                             TextChanged="TagInputTextChanged"
                             QuerySubmitted="TagInputQuerySubmitted" />
             <Button Grid.Column="1"
                     Content="Add"
+                    MinWidth="70"
+                    Style="{StaticResource ButtonStyle}"
                     Click="AddTagClicked" />
         </Grid>
-        <TextBlock Grid.Row="4"
-                   Opacity="{StaticResource HintTextOpacity}"
-                   FontSize="{StaticResource CaptionFontSize}"
-                   Text="Add tags one by one or many at once using comma or |" />
-
-        <ListView Grid.Row="5"
+        
+        <ListView Grid.Row="4"
                   x:Name="TagsListView"
-                  MinHeight="{StaticResource TagListMinHeight}"
-                  MaxHeight="{StaticResource TagListMaxHeight}"
-                  SelectionMode="None">
+                  MinHeight="60"
+                  MaxHeight="120"
+                  SelectionMode="None"
+                  BorderThickness="1"
+                  BorderBrush="{StaticResource BorderSoftBrush}"
+                  CornerRadius="{StaticResource ControlCornerRadius}"
+                  Background="{StaticResource PanelBackdropBaseBrush}">
+            <ListView.Header>
+                <TextBlock Text="Current tags" 
+                           FontSize="12" 
+                           Foreground="{StaticResource TextDimBrush}" 
+                           Margin="12,8,12,4" />
+            </ListView.Header>
             <ListView.ItemTemplate>
                 <DataTemplate>
-                    <Grid ColumnSpacing="{StaticResource ControlSpacing}">
+                    <Grid Padding="12,4" ColumnSpacing="8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
@@ -64,49 +82,58 @@
                                    Text="{Binding}"
                                    VerticalAlignment="Center" />
                         <Button Grid.Column="1"
-                                Content="Remove"
+                                Style="{StaticResource ToolbarIconButtonStyle}"
+                                Width="32" Height="32"
                                 Tag="{Binding}"
-                                Click="RemoveTagClicked" />
+                                Click="RemoveTagClicked">
+                            <FontIcon Glyph="&#xE711;" FontSize="12" FontFamily="Segoe Fluent Icons" Foreground="{StaticResource TextDimBrush}" />
+                        </Button>
                     </Grid>
                 </DataTemplate>
             </ListView.ItemTemplate>
         </ListView>
 
-        <TextBlock Grid.Row="6" Text="Addresses" />
-        <Grid Grid.Row="7" ColumnSpacing="{StaticResource ControlSpacing}">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
+        <!-- Section: Addresses -->
+        <StackPanel Grid.Row="5" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+            <FontIcon Glyph="&#xE71B;" FontSize="16" FontFamily="Segoe Fluent Icons" Foreground="{StaticResource AccentBrush}" />
+            <TextBlock Text="Web Addresses (URLs)" FontWeight="SemiBold" VerticalAlignment="Center" />
+        </StackPanel>
+
+        <Grid Grid.Row="6" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-
-            <AutoSuggestBox Grid.Row="0"
-                            Grid.Column="0"
+            <AutoSuggestBox Grid.Column="0"
                             x:Name="UrlInputBox"
-                            PlaceholderText="Address: one or many (https://a.com|https://b.com)"
+                            PlaceholderText="https://..."
                             TextChanged="UrlInputTextChanged"
                             QuerySubmitted="UrlInputQuerySubmitted" />
-            <Button Grid.Row="0"
-                    Grid.Column="1"
+            <Button Grid.Column="1"
                     Content="Add"
+                    MinWidth="70"
+                    Style="{StaticResource ButtonStyle}"
                     Click="AddUrlClicked" />
         </Grid>
 
-        <TextBlock Grid.Row="8"
-                   Opacity="{StaticResource HintTextOpacity}"
-                   FontSize="{StaticResource CaptionFontSize}"
-                   Text="Add URLs one by one or many at once using comma or |" />
-
-        <ListView Grid.Row="9"
+        <ListView Grid.Row="7"
                   x:Name="UrlsListView"
-                  MinHeight="{StaticResource UrlListMinHeight}"
-                  MaxHeight="{StaticResource UrlListMaxHeight}"
-                  SelectionMode="None">
+                  MinHeight="80"
+                  MaxHeight="160"
+                  SelectionMode="None"
+                  BorderThickness="1"
+                  BorderBrush="{StaticResource BorderSoftBrush}"
+                  CornerRadius="{StaticResource ControlCornerRadius}"
+                  Background="{StaticResource PanelBackdropBaseBrush}">
+            <ListView.Header>
+                <TextBlock Text="Launch these URLs" 
+                           FontSize="12" 
+                           Foreground="{StaticResource TextDimBrush}" 
+                           Margin="12,8,12,4" />
+            </ListView.Header>
             <ListView.ItemTemplate>
                 <DataTemplate>
-                    <Grid ColumnSpacing="{StaticResource ControlSpacing}">
+                    <Grid Padding="12,4" ColumnSpacing="8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
@@ -116,9 +143,12 @@
                                    TextTrimming="CharacterEllipsis"
                                    VerticalAlignment="Center" />
                         <Button Grid.Column="1"
-                                Content="Remove"
+                                Style="{StaticResource ToolbarIconButtonStyle}"
+                                Width="32" Height="32"
                                 Tag="{Binding}"
-                                Click="RemoveUrlClicked" />
+                                Click="RemoveUrlClicked">
+                            <FontIcon Glyph="&#xE711;" FontSize="12" FontFamily="Segoe Fluent Icons" Foreground="{StaticResource TextDimBrush}" />
+                        </Button>
                     </Grid>
                 </DataTemplate>
             </ListView.ItemTemplate>

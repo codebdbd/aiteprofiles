@@ -1,6 +1,6 @@
 @echo off
 setlocal
 cd /d "%~dp0.."
-dotnet build "AiteProfiles.sln" -c Debug
+dotnet build "src\AiteProfiles.csproj" -c Debug -p:Platform=x64
 endlocal
 

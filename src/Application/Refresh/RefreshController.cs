@@ -16,6 +16,7 @@ public sealed class RefreshController : IDisposable
 
     private Task? _refreshTask;
     private RefreshWorker? _refreshWorker;
+    private CancellationTokenSource? _cts;
     private bool _refreshing;
     private bool _disposed;
 
@@ -42,6 +43,11 @@ public sealed class RefreshController : IDisposable
             }
 
             _refreshing = true;
+            _cts?.Cancel();
+            _cts?.Dispose();
+            _cts = new CancellationTokenSource();
+            var token = _cts.Token;
+
             if (!initial)
             {
                 EmitSignal(() => BusyChanged?.Invoke(true));
@@ -51,11 +57,41 @@ public sealed class RefreshController : IDisposable
             {
                 try
                 {
-                    var worker = new RefreshWorker(_store, _logger, includeStats: true);
-                    _refreshWorker = worker;
-                    worker.Fail += message => EmitSignal(() => Failed?.Invoke(message));
-                    worker.Run();
-                    EmitSignal(() => Refreshed?.Invoke(initial));
+                    bool RunPass(bool stats)
+                    {
+                        if (token.IsCancellationRequested) return false;
+
+                        var success = true;
+                        var worker = new RefreshWorker(_store, _logger, includeStats: stats);
+                        _refreshWorker = worker;
+
+                        worker.Fail += message =>
+                        {
+                            success = false;
+                            EmitSignal(() => Failed?.Invoke(message));
+                        };
+
+                        worker.Run(token);
+
+                        if (success && !token.IsCancellationRequested)
+                        {
+                            EmitSignal(() => Refreshed?.Invoke(initial));
+                            return true;
+                        }
+
+                        return false;
+                    }
+
+                    // Phase 1: Fast scan (No heavy stats)
+                    if (RunPass(false) && !token.IsCancellationRequested)
+                    {
+                        // Phase 2: Heavy scan (Passwords, Bookmarks, Disk)
+                        RunPass(true);
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    _logger.LogInformation("Refresh task cancelled");
                 }
                 catch (Exception ex)
                 {
@@ -67,7 +103,7 @@ public sealed class RefreshController : IDisposable
                 {
                     Cleanup(emitBusyChanged: !initial);
                 }
-            });
+            }, token);
             return true;
         }
     }
@@ -87,6 +123,7 @@ public sealed class RefreshController : IDisposable
         Task? task;
         lock (_sync)
         {
+            _cts?.Cancel();
             task = _refreshTask;
         }
 
@@ -112,6 +149,12 @@ public sealed class RefreshController : IDisposable
             _refreshTask = null;
             _refreshWorker = null;
             _refreshing = false;
+
+            if (_cts != null)
+            {
+                _cts.Dispose();
+                _cts = null;
+            }
         }
 
         if (emitBusyChanged)

@@ -1,6 +1,7 @@
 using AiteProfiles.Domain.Profiles;
 using Microsoft.Extensions.Logging;
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace AiteProfiles.Application.Workers;
@@ -21,14 +22,18 @@ public sealed class RefreshWorker
     public event Action? Done;
     public event Action<string>? Fail;
 
-    public Task RunOnBackgroundAsync() => Task.Run(Run);
+    public Task RunOnBackgroundAsync(CancellationToken cancellationToken = default) => Task.Run(() => Run(cancellationToken), cancellationToken);
 
-    public void Run()
+    public void Run(CancellationToken cancellationToken = default)
     {
         try
         {
-            _store.Refresh(includeStats: _includeStats);
+            _store.Refresh(includeStats: _includeStats, cancellationToken: cancellationToken);
             Done?.Invoke();
+        }
+        catch (OperationCanceledException)
+        {
+            _logger.LogInformation("RefreshWorker cancelled (includeStats={IncludeStats})", _includeStats);
         }
         catch (Exception ex)
         {

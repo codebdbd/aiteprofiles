@@ -150,11 +150,11 @@ public sealed class ProfilesStore
         }
     }
 
-    public void Refresh(bool includeStats = true)
+    public void Refresh(bool includeStats = true, CancellationToken cancellationToken = default)
     {
         var cache = LoadCache();
         var profilesCache = cache.Profiles;
-        var rows = _chrome.ScanProfiles(profilesCache, includeStats);
+        var rows = _chrome.ScanProfiles(profilesCache, includeStats, cancellationToken);
         ReplaceProfiles(rows);
         SaveCache(rows);
     }

@@ -13,7 +13,7 @@ namespace AiteProfiles.Domain.Chrome;
 
 public sealed class ChromeProfileScanner : IProfileScanner
 {
-    private const double DiskSizeCacheTtlSeconds = 3600.0;
+    private const double DiskSizeCacheTtlSeconds = 86400.0; // 24 hours
     private static readonly Regex EmailRegex = new(
         @"^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
@@ -62,8 +62,11 @@ public sealed class ChromeProfileScanner : IProfileScanner
 
     public IReadOnlyList<ProfileScanRow> ScanProfiles(
         IReadOnlyDictionary<string, CacheProfileEntry>? cache = null,
-        bool includeStats = true)
+        bool includeStats = true,
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         var chromeUserData = GetChromeUserDataPath();
         if (!Directory.Exists(chromeUserData))
         {
@@ -76,6 +79,8 @@ public sealed class ChromeProfileScanner : IProfileScanner
 
         foreach (var dir in Directory.EnumerateDirectories(chromeUserData))
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             var folder = Path.GetFileName(dir) ?? string.Empty;
             if (!IsProfileDirectory(folder, dir, knownProfileFolders))
             {
@@ -89,7 +94,11 @@ public sealed class ChromeProfileScanner : IProfileScanner
         if (candidates.Count <= 1)
         {
             rows = candidates
-                .Select(candidate => BuildRow(candidate.Folder, candidate.FullPath, names, cache, includeStats))
+                .Select(candidate =>
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return BuildRow(candidate.Folder, candidate.FullPath, names, cache, includeStats);
+                })
                 .ToList();
         }
         else
@@ -97,6 +106,7 @@ public sealed class ChromeProfileScanner : IProfileScanner
             var bag = new ConcurrentBag<ProfileScanRow>();
             var options = new ParallelOptions
             {
+                CancellationToken = cancellationToken,
                 MaxDegreeOfParallelism = includeStats
                     ? Math.Max(4, Environment.ProcessorCount)
                     : Math.Max(8, Environment.ProcessorCount),
@@ -109,6 +119,7 @@ public sealed class ChromeProfileScanner : IProfileScanner
             rows = bag.ToList();
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         rows.Sort(static (left, right) => CompareFolderSortKey(left.Folder, right.Folder));
         return rows;
     }
@@ -238,13 +249,10 @@ public sealed class ChromeProfileScanner : IProfileScanner
                 var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
                 var cacheExpired = (now - diskMbTs) >= DiskSizeCacheTtlSeconds;
                 
-                // Recompute disk size only if:
+                // Recompute disk size ONLY if:
                 // 1. We don't have it in cache (diskMb < 0)
-                // 2. OR the profile files changed (cacheHit is false) AND it's been more than 5 minutes since last check
-                // 3. OR the cache TTL (1 hour) has expired
-                var shouldRecomputeDisk = diskMb < 0.0 || 
-                                          (!cacheHit && (now - diskMbTs) > 300.0) || 
-                                          cacheExpired;
+                // 2. OR it's been more than 24 hours (cacheExpired)
+                var shouldRecomputeDisk = diskMb < 0.0 || cacheExpired;
 
                 if (shouldRecomputeDisk)
                 {
@@ -568,63 +576,33 @@ public sealed class ChromeProfileScanner : IProfileScanner
 
         try
         {
-            var root = SafeLoadJson(path);
-            var roots = root?["roots"] as JsonObject;
-            if (roots is null)
-            {
-                return 0;
-            }
-
+            // Use FileStream with buffer for memory efficiency instead of ReadAllBytes
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            var data = new byte[fs.Length];
+            _ = fs.Read(data, 0, (int)fs.Length);
+            
+            var utf8Reader = new Utf8JsonReader(data);
             var total = 0;
-            foreach (var branch in roots)
+            
+            while (utf8Reader.Read())
             {
-                if (branch.Value is not JsonObject node)
+                if (utf8Reader.TokenType == JsonTokenType.PropertyName && 
+                    utf8Reader.ValueTextEquals("type"))
                 {
-                    continue;
+                    if (utf8Reader.Read() && utf8Reader.TokenType == JsonTokenType.String && 
+                        utf8Reader.ValueTextEquals("url"))
+                    {
+                        total++;
+                    }
                 }
-
-                total += CountBookmarkUrls(node);
             }
-
+            
             return total;
         }
         catch
         {
             return null;
         }
-    }
-
-    private static int CountBookmarkUrls(JsonObject root)
-    {
-        var total = 0;
-        var stack = new Stack<JsonObject>();
-        stack.Push(root);
-
-        while (stack.Count > 0)
-        {
-            var node = stack.Pop();
-            var type = node["type"]?.ToString() ?? string.Empty;
-            if (string.Equals(type, "url", StringComparison.Ordinal))
-            {
-                total++;
-                continue;
-            }
-
-            if (node["children"] is not JsonArray children)
-            {
-                continue;
-            }
-
-            foreach (var child in children)
-            {
-                if (child is JsonObject childNode)
-                {
-                    stack.Push(childNode);
-                }
-            }
-        }
-
-        return total;
     }
 
     private static JsonObject? SafeLoadJson(string path)

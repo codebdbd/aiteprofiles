@@ -60,10 +60,12 @@ public static class ApiServiceValidationHooks
     {
         public IReadOnlyList<Domain.Chrome.ProfileScanRow> ScanProfiles(
             IReadOnlyDictionary<string, Domain.Chrome.CacheProfileEntry>? cache = null,
-            bool includeStats = true)
+            bool includeStats = true,
+            System.Threading.CancellationToken cancellationToken = default)
         {
             _ = cache;
             _ = includeStats;
+            _ = cancellationToken;
             return
             [
                 new Domain.Chrome.ProfileScanRow

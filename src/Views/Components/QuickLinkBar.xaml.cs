@@ -86,6 +86,21 @@ public sealed partial class QuickLinkBar : UserControl
     private void HandleRefreshClicked(object sender, RoutedEventArgs e) => RefreshClicked?.Invoke(sender, e);
     private void HandleStartClick(object sender, RoutedEventArgs e) => StartClicked?.Invoke(sender, e);
 
+    public void SetStartButtonText(string text, string? tooltip = null)
+    {
+        StartButton.Content = text;
+        if (tooltip != null)
+        {
+            ToolTipService.SetToolTip(StartButton, new ToolTip { Content = tooltip });
+        }
+    }
+
+    public void SetInputStateVisual(bool isLocked, bool isRotation)
+    {
+        // We can find the internal border of the AutoSuggestBox if we need more complex styling
+        // For now, let's update the backdrop or side indicator if needed
+    }
+
     public bool FocusInput() => TerminalInputBox.Focus(FocusState.Programmatic);
 
     public void SetRememberVisual(string glyph, Brush background, string tooltip)

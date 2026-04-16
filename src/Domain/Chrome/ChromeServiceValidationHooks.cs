@@ -33,9 +33,13 @@ public static class ChromeServiceValidationHooks
     {
         public bool LastIncludeStats { get; private set; } = true;
 
-        public IReadOnlyList<ProfileScanRow> ScanProfiles(IReadOnlyDictionary<string, CacheProfileEntry>? cache = null, bool includeStats = true)
+        public IReadOnlyList<ProfileScanRow> ScanProfiles(
+            IReadOnlyDictionary<string, CacheProfileEntry>? cache = null,
+            bool includeStats = true,
+            System.Threading.CancellationToken cancellationToken = default)
         {
             _ = cache;
+            _ = cancellationToken;
             LastIncludeStats = includeStats;
             return
             [

@@ -213,6 +213,21 @@ public partial class App : Microsoft.UI.Xaml.Application
 
         try
         {
+            var mainViewModel = Services.GetService<ViewModels.MainViewModel>();
+            if (mainViewModel != null)
+            {
+                // Trigger the only data refresh/scan allowed - right before closing.
+                // This ensures next startup has updated data in cache.
+                _ = mainViewModel.RefreshCommand.ExecuteAsync(null);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Final refresh before shutdown failed.");
+        }
+
+        try
+        {
             _mainWindow?.SaveWindowGeometry();
         }
         catch (Exception ex)

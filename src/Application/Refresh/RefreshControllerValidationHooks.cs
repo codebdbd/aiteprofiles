@@ -82,10 +82,12 @@ public static class RefreshControllerValidationHooks
     {
         public IReadOnlyList<ProfileScanRow> ScanProfiles(
             IReadOnlyDictionary<string, CacheProfileEntry>? cache = null,
-            bool includeStats = true)
+            bool includeStats = true,
+            System.Threading.CancellationToken cancellationToken = default)
         {
             _ = cache;
             _ = includeStats;
+            _ = cancellationToken;
             return
             [
                 new ProfileScanRow

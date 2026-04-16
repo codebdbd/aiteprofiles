@@ -21,9 +21,10 @@ public sealed class ChromeService : IBrowserLaunchActions
 
     public IReadOnlyList<ProfileScanRow> ScanProfiles(
         IReadOnlyDictionary<string, CacheProfileEntry>? cache = null,
-        bool includeStats = true)
+        bool includeStats = true,
+        System.Threading.CancellationToken cancellationToken = default)
     {
-        return _scanner.ScanProfiles(cache, includeStats);
+        return _scanner.ScanProfiles(cache, includeStats, cancellationToken);
     }
 
     public void OpenProfileInChrome(string folder)
