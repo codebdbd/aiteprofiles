@@ -63,9 +63,11 @@
     <Color x:Key="TextDimColor">#71717A</Color>
     <Color x:Key="BorderSoftColor">#27272A</Color>
     <Color x:Key="BorderStrongColor">#3F3F46</Color>
-    <Color x:Key="HoverColor">#27272A</Color>
-    <Color x:Key="SelectionColor">#3F3F46</Color>
+    <Color x:Key="HoverColor">#1A1D24</Color>
+    <Color x:Key="SelectionColor">#232B38</Color>
     <Color x:Key="PanelRaisedColor">#27272A</Color>
+    <Color x:Key="StartButtonFillColor">#94B8EE</Color>
+    <Color x:Key="StartButtonTextColor">#1D3F78</Color>
 
     <SolidColorBrush x:Key="Bg0Brush" Color="{StaticResource Bg0Color}" />
     <SolidColorBrush x:Key="Bg1Brush" Color="{StaticResource Bg1Color}" />
@@ -85,15 +87,14 @@
     <SolidColorBrush x:Key="TextDimBrush" Color="{StaticResource TextDimColor}" />
     <SolidColorBrush x:Key="SelectionBrush" Color="{StaticResource SelectionColor}" />
     <SolidColorBrush x:Key="HoverBrush" Color="{StaticResource HoverColor}" />
+    <SolidColorBrush x:Key="StartButtonFillBrush" Color="{StaticResource StartButtonFillColor}" />
+    <SolidColorBrush x:Key="StartButtonTextBrush" Color="{StaticResource StartButtonTextColor}" />
     <SolidColorBrush x:Key="BorderSoftBrush" Color="{StaticResource BorderSoftColor}" />
     <SolidColorBrush x:Key="BorderStrongBrush" Color="{StaticResource BorderStrongColor}" />
+    <SolidColorBrush x:Key="ElevationBorderBrush" Color="{StaticResource BorderStrongColor}" />
     <SolidColorBrush x:Key="ProfilesGridRowBrush" Color="Transparent" />
     <SolidColorBrush x:Key="ProfilesGridRowHoverBrush" Color="{StaticResource HoverColor}" />
     <SolidColorBrush x:Key="ProfilesGridRowSelectedBrush" Color="{StaticResource SelectionColor}" />
-    <SolidColorBrush x:Key="DataGridCellFocusVisualPrimaryBrush" Color="Transparent" />
-    <SolidColorBrush x:Key="DataGridCellFocusVisualSecondaryBrush" Color="Transparent" />
-    <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="Transparent" />
-    <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="Transparent" />
 
     <Style TargetType="TextBlock">
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
@@ -186,7 +187,7 @@
     </Style>
 
     <Style x:Key="TableActionButtonStyle" TargetType="Button" BasedOn="{StaticResource ButtonStyle}">
-        <Setter Property="Background" Value="#0DFFFFFF" />
+        <Setter Property="Background" Value="Transparent" />
         <Setter Property="Padding" Value="0" />
         <Setter Property="MinWidth" Value="{StaticResource TableActionButtonWidth}" />
         <Setter Property="MinHeight" Value="{StaticResource TableActionButtonHeight}" />
@@ -199,11 +200,14 @@
     </Style>
 
     <Style x:Key="StartButtonStyle" TargetType="Button" BasedOn="{StaticResource ButtonStyle}">
-        <Setter Property="Background" Value="{StaticResource AccentStrongBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource AccentStrongBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Background" Value="{StaticResource StartButtonFillBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource StartButtonTextBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource StartButtonFillBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="20" />
         <Setter Property="MinHeight" Value="40" />
-        <Setter Property="FontSize" Value="15" />
+        <Setter Property="Padding" Value="24,0" />
+        <Setter Property="FontSize" Value="14" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
 
@@ -281,8 +285,6 @@
         <Setter Property="CanUserResizeColumns" Value="False" />
         <Setter Property="CanUserReorderColumns" Value="False" />
         <Setter Property="SelectionMode" Value="Extended" />
-        <Setter Property="RowBackground" Value="Transparent" />
-        <Setter Property="AlternatingRowBackground" Value="Transparent" />
         <Setter Property="UseSystemFocusVisuals" Value="False" />
         <Setter Property="FocusVisualPrimaryThickness" Value="0" />
         <Setter Property="FocusVisualSecondaryThickness" Value="0" />
@@ -336,6 +338,19 @@
         <Setter Property="FocusVisualSecondaryThickness" Value="0" />
         <Setter Property="FocusVisualPrimaryBrush" Value="Transparent" />
         <Setter Property="FocusVisualSecondaryBrush" Value="Transparent" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="controls:DataGridCell">
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="Transparent"
+                            BorderThickness="0"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter VerticalAlignment="Stretch"
+                                          HorizontalAlignment="Stretch" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <Style TargetType="ListView">

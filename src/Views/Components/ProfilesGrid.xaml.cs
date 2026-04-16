@@ -1,10 +1,8 @@
-using AiteProfiles.Core.Design;
 using AiteProfiles.ViewModels;
 using CommunityToolkit.WinUI.UI.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -17,22 +15,12 @@ public sealed partial class ProfilesGrid : UserControl
 {
     private CheckBox? _selectAllCheckBox;
     private bool _updatingSelectAllState;
-    private readonly HashSet<DataGridRow> _realizedRows = [];
-    private readonly HashSet<DataGridRow> _hoveredRows = [];
-    private readonly SolidColorBrush _idleRowBrush;
-    private readonly SolidColorBrush _hoverRowBrush;
-    private readonly SolidColorBrush _selectedRowBrush;
 
     public ProfilesGrid()
     {
         this.InitializeComponent();
-        _idleRowBrush = DesignBrushResolver.ResolveBrush(DesignBrushTokens.ProfilesRowBrushKey, DesignBrushTokens.ProfilesRowFallbackHex);
-        _hoverRowBrush = DesignBrushResolver.ResolveBrush(DesignBrushTokens.ProfilesRowHoverBrushKey, DesignBrushTokens.ProfilesRowHoverFallbackHex);
-        _selectedRowBrush = DesignBrushResolver.ResolveBrush(DesignBrushTokens.ProfilesRowSelectedBrushKey, DesignBrushTokens.ProfilesRowSelectedFallbackHex);
     }
 
-    public event EventHandler<DataGridRowEventArgs>? LoadingRow;
-    public event EventHandler<DataGridRowEventArgs>? UnloadingRow;
     public event SelectionChangedEventHandler? SelectionChanged;
     public event EventHandler<DataGridColumnEventArgs>? Sorting;
     public event RightTappedEventHandler? GridRightTapped;
@@ -84,9 +72,25 @@ public sealed partial class ProfilesGrid : UserControl
             : [];
     }
 
+    private List<ProfileListItemViewModel> _cachedSelectedItems = [];
+
     public List<ProfileListItemViewModel> GetGridSelectedItems()
     {
-        return ProfilesListView.SelectedItems.OfType<ProfileListItemViewModel>().Distinct().ToList();
+        return _cachedSelectedItems;
+    }
+
+    private void UpdateCachedSelectedItems()
+    {
+        var items = new List<ProfileListItemViewModel>();
+        var selected = ProfilesListView.SelectedItems;
+        for (var i = 0; i < selected.Count; i++)
+        {
+            if (selected[i] is ProfileListItemViewModel item)
+            {
+                items.Add(item);
+            }
+        }
+        _cachedSelectedItems = items;
     }
 
     public void UpdateSelectAllState(int totalCount, int selectedCount)
@@ -158,46 +162,24 @@ public sealed partial class ProfilesGrid : UserControl
 
     public void RefreshRowVisuals()
     {
-        foreach (var row in _realizedRows.ToArray())
-        {
-            ApplyRowVisual(row);
-        }
+        // Standard DataGrid states are used; no custom row visual refresh is applied.
     }
 
-    private void HandleLoadingRow(object sender, DataGridRowEventArgs e)
+    public void RefreshSingleRowVisual(DataGridRow row)
     {
-        if (_realizedRows.Add(e.Row))
-        {
-            e.Row.PointerEntered += HandleRowPointerEntered;
-            e.Row.PointerExited += HandleRowPointerExited;
-        }
-
-        ApplyRowVisual(e.Row);
-        LoadingRow?.Invoke(sender, e);
-    }
-
-    private void HandleUnloadingRow(object sender, DataGridRowEventArgs e)
-    {
-        if (_realizedRows.Remove(e.Row))
-        {
-            e.Row.PointerEntered -= HandleRowPointerEntered;
-            e.Row.PointerExited -= HandleRowPointerExited;
-        }
-
-        _hoveredRows.Remove(e.Row);
-        UnloadingRow?.Invoke(sender, e);
+        _ = row;
+        // Standard DataGrid states are used; no custom row visual refresh is applied.
     }
 
     private void HandleSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        RefreshRowVisuals();
+        UpdateCachedSelectedItems();
         SelectionChanged?.Invoke(sender, e);
     }
 
     private void HandleSorting(object sender, DataGridColumnEventArgs e)
     {
         Sorting?.Invoke(sender, e);
-        RefreshRowVisuals();
     }
 
     private void HandleRightTapped(object sender, RightTappedRoutedEventArgs e) => GridRightTapped?.Invoke(sender, e);
@@ -241,72 +223,4 @@ public sealed partial class ProfilesGrid : UserControl
     private void HandleMenuOpenFolderClicked(object sender, RoutedEventArgs e) => MenuOpenFolderClicked?.Invoke(sender, e);
     private void HandleMenuCreateProfileClicked(object sender, RoutedEventArgs e) => MenuCreateProfileClicked?.Invoke(sender, e);
 
-    private void HandleRowPointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        _ = e;
-        if (sender is DataGridRow row)
-        {
-            _hoveredRows.Add(row);
-            ApplyRowVisual(row);
-        }
-    }
-
-    private void HandleRowPointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        _ = e;
-        if (sender is DataGridRow row)
-        {
-            _hoveredRows.Remove(row);
-            ApplyRowVisual(row);
-        }
-    }
-
-    private void ApplyRowVisual(DataGridRow row)
-    {
-        if (row.DataContext is not ProfileListItemViewModel item)
-        {
-            row.Background = _idleRowBrush;
-            ApplyCellVisuals(row, _idleRowBrush);
-            return;
-        }
-
-        var isSelected = item.IsSelected ||
-                         ReferenceEquals(SelectedItem, item) ||
-                         GetGridSelectedItems().Contains(item);
-        var background = MainPageVisualState.ResolveProfileRowBackground(
-            item,
-            _hoveredRows.Contains(row),
-            isSelected,
-            _idleRowBrush,
-            _hoverRowBrush,
-            _selectedRowBrush);
-        row.Background = background;
-        ApplyCellVisuals(row, background);
-    }
-
-    private static void ApplyCellVisuals(DataGridRow row, Brush background)
-    {
-        foreach (var cell in FindDescendants<DataGridCell>(row))
-        {
-            cell.Background = background;
-        }
-    }
-
-    private static IEnumerable<T> FindDescendants<T>(DependencyObject root) where T : DependencyObject
-    {
-        var childCount = VisualTreeHelper.GetChildrenCount(root);
-        for (var index = 0; index < childCount; index++)
-        {
-            var child = VisualTreeHelper.GetChild(root, index);
-            if (child is T typedChild)
-            {
-                yield return typedChild;
-            }
-
-            foreach (var descendant in FindDescendants<T>(child))
-            {
-                yield return descendant;
-            }
-        }
-    }
 }

@@ -1,4 +1,3 @@
-using AiteProfiles.ViewModels;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml;
@@ -21,23 +20,5 @@ internal static class MainPageVisualState
         textBlock.Foreground = isActive 
             ? (Brush)Microsoft.UI.Xaml.Application.Current.Resources["TextPrimaryBrush"] 
             : (Brush)Microsoft.UI.Xaml.Application.Current.Resources["TextMutedBrush"];
-    }
-
-    public static Brush ResolveProfileRowBackground(
-        ProfileListItemViewModel? item,
-        bool isHovered,
-        bool isSelected,
-        Brush idleBrush,
-        Brush hoverBrush,
-        Brush selectedBrush)
-    {
-        if (item is null)
-        {
-            return idleBrush;
-        }
-
-        return isSelected
-            ? selectedBrush
-            : (isHovered ? hoverBrush : idleBrush);
     }
 }

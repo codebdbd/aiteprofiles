@@ -21,15 +21,9 @@ internal static class DesignMetrics
 
 internal static class DesignBrushTokens
 {
-    public const string ProfilesRowBrushKey = "ProfilesGridRowBrush";
-    public const string ProfilesRowHoverBrushKey = "ProfilesGridRowHoverBrush";
-    public const string ProfilesRowSelectedBrushKey = "ProfilesGridRowSelectedBrush";
     public const string SelectionBrushKey = "SelectionBrush";
     public const string PanelBackdropBaseBrushKey = "PanelBackdropBaseBrush";
 
-    public const string ProfilesRowFallbackHex = "#00000000";
-    public const string ProfilesRowHoverFallbackHex = "#12FFFFFF";
-    public const string ProfilesRowSelectedFallbackHex = "#30465C";
     public const string ToggleActiveFallbackHex = "#26FFFFFF";
     public const string ToggleInactiveFallbackHex = "#191919";
 }
