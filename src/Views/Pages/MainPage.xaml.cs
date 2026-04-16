@@ -97,7 +97,7 @@ public sealed partial class MainPage : Page
     {
         _ = sender;
         _ = e;
-        ViewModel.RequestInitialRefresh();
+        HandleInitialLoadCompleted();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)

@@ -34,6 +34,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private bool _disposed;
     private bool _initialLoadDone;
+    private bool _suppressRefreshErrors;
     private bool _favoritePersistInflight;
     private bool _favoritePersistPending;
     private bool _favoriteTarget = true;
@@ -155,17 +156,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     public void RequestInitialRefresh()
     {
-        if (_disposed)
-        {
-            return;
-        }
-
-        if (_initialLoadDone)
-        {
-            return;
-        }
-
-        _ = StartRefreshAsync(initial: true);
+        // Profile refresh is intentionally not triggered on startup.
+        // It runs silently after a user launch action.
     }
 
     public void ApplyFilterAndSort()
@@ -294,6 +286,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [RelayCommand(CanExecute = nameof(CanStartLaunch))]
     private void StartLaunch()
     {
+        var launched = false;
         if (RotationEnabled)
         {
             var nextProfile = GetNextRotationProfile();
@@ -302,7 +295,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 return;
             }
 
-            var launched = ExecuteOpenWithQuickLink(
+            launched = ExecuteOpenWithQuickLink(
                 [nextProfile],
                 errorTitle: "Failed to Open Profile",
                 defaultAction: static (chrome, folder) => chrome.OpenProfileInChrome(folder));
@@ -312,13 +305,19 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 _rotationStateService.SetLastProfileKey(BuildKey(nextProfile.Folder, nextProfile.Path));
             }
 
-            return;
+        }
+        else
+        {
+            launched = ExecuteOpenWithQuickLink(
+                GetProfilesForAction(),
+                errorTitle: "Failed to Open Profile",
+                defaultAction: static (chrome, folder) => chrome.OpenProfileInChrome(folder));
         }
 
-        _ = ExecuteOpenWithQuickLink(
-            GetProfilesForAction(),
-            errorTitle: "Failed to Open Profile",
-            defaultAction: static (chrome, folder) => chrome.OpenProfileInChrome(folder));
+        if (launched)
+        {
+            _ = StartRefreshAsync(initial: true, suppressErrors: true);
+        }
     }
 
     private bool CanStartLaunch()
@@ -508,7 +507,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private bool CanOpenSingle() => !_disposed && !IsBusy && _selectedProfiles.Count > 0;
 
-    private async Task StartRefreshAsync(bool initial)
+    private async Task StartRefreshAsync(bool initial, bool suppressErrors = false)
     {
         if (_disposed)
         {
@@ -521,6 +520,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        _suppressRefreshErrors = suppressErrors;
         await Task.CompletedTask.ConfigureAwait(false);
     }
 
@@ -540,6 +540,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             ReloadFromStore();
             ApplyFilterAndSort();
             StatusText = string.Empty;
+            _suppressRefreshErrors = false;
 
             if (initial && !_initialLoadDone)
             {
@@ -554,6 +555,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         PostToUi(() =>
         {
             StatusText = string.Empty;
+            var suppressErrors = _suppressRefreshErrors;
+            _suppressRefreshErrors = false;
+
+            if (suppressErrors)
+            {
+                _logger.LogWarning("Silent refresh failed: {Message}", message);
+                return;
+            }
+
             DialogRequested?.Invoke("Refresh Failed", message);
         });
     }
