@@ -22,15 +22,13 @@ public sealed partial class ProfilesTabsBar : UserControl
 
     public bool FocusSearch()
     {
-        var focused = SearchBox.Focus(FocusState.Programmatic);
-        SearchBox.SelectAll();
-        return focused;
+        return SearchBox.Focus(FocusState.Programmatic);
     }
 
     public void ApplyActiveTab(ProfileCategoryTab activeTab)
     {
-        MainPageVisualState.ApplyCategoryTab(AllTabText, AllTabUnderline, activeTab == ProfileCategoryTab.All);
-        MainPageVisualState.ApplyCategoryTab(FavoritesTabText, FavoritesTabUnderline, activeTab == ProfileCategoryTab.Favorites);
-        MainPageVisualState.ApplyCategoryTab(FarmTabText, FarmTabUnderline, activeTab == ProfileCategoryTab.Farm);
+        MainPageVisualState.ApplyCategoryTab(AllTabButton, AllTabText, activeTab == ProfileCategoryTab.All);
+        MainPageVisualState.ApplyCategoryTab(FavoritesTabButton, FavoritesTabText, activeTab == ProfileCategoryTab.Favorites);
+        MainPageVisualState.ApplyCategoryTab(FarmTabButton, FarmTabText, activeTab == ProfileCategoryTab.Farm);
     }
 }

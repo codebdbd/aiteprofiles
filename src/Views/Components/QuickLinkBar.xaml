@@ -2,125 +2,111 @@
     x:Class="AiteProfiles.Views.Components.QuickLinkBar"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Border Style="{StaticResource SurfacePanelDenseStyle}">
-        <Grid ColumnSpacing="{StaticResource ControlSpacing}">
+    <Border Style="{StaticResource SurfacePanelDenseStyle}"
+            Padding="6"
+            Background="{StaticResource PanelBackdropBaseBrush}"
+            BorderBrush="{StaticResource BorderStrongBrush}">
+        <Grid ColumnSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <AutoSuggestBox Grid.Column="0"
-                            x:Name="TerminalInputBox"
-                            PlaceholderText="Quick Link"
-                            VerticalContentAlignment="Center"
-                            KeyDown="HandleInputKeyDown"
-                            QuerySubmitted="HandleQuerySubmitted"
-                            SuggestionChosen="HandleSuggestionChosen"
-                            TextChanged="HandleTextChanged">
-                <AutoSuggestBox.ItemContainerStyle>
-                    <Style TargetType="ListViewItem"
-                           BasedOn="{StaticResource QuickLinkSuggestionItemStyle}" />
-                </AutoSuggestBox.ItemContainerStyle>
-                <AutoSuggestBox.ItemTemplate>
-                    <DataTemplate>
-                        <StackPanel Padding="{StaticResource ControlPaddingCompact}"
-                                    VerticalAlignment="Center">
-                            <TextBlock Text="{Binding PrimaryUrl}"
-                                       Foreground="{StaticResource TextPrimaryBrush}"
-                                       FontSize="{StaticResource SuggestionFontSize}"
-                                       FontWeight="SemiBold"
-                                       TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{Binding SecondaryInfo}"
-                                       Foreground="{StaticResource TextSecondaryBrush}"
-                                       FontSize="11"
-                                       FontWeight="Normal"
-                                       TextTrimming="CharacterEllipsis"
-                                       Visibility="{Binding SecondaryInfo, Converter={StaticResource StringToVisibilityConverter}}" />
-                        </StackPanel>
-                    </DataTemplate>
-                </AutoSuggestBox.ItemTemplate>
-            </AutoSuggestBox>
-
-            <ToggleButton Grid.Column="1"
-                          x:Name="TerminalRememberToggleButton"
-                          Style="{StaticResource ToolbarIconToggleStyle}"
-                          Checked="HandleRememberChanged"
-                          Unchecked="HandleRememberChanged"
+            <!-- Command/Search Input -->
+            <Grid Grid.Column="0" VerticalAlignment="Center">
+                <AutoSuggestBox x:Name="TerminalInputBox"
+                                Text="{Binding TerminalInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                ItemsSource="{Binding TerminalSuggestions}"
+                                PlaceholderText="Search or run command..."
+                                KeyDown="HandleInputKeyDown"
+                                QuerySubmitted="HandleQuerySubmitted"
+                                SuggestionChosen="HandleSuggestionChosen"
+                                TextChanged="HandleTextChanged"
+                                VerticalAlignment="Center">
+                    <AutoSuggestBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Padding="12,8" VerticalAlignment="Center">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="{Binding PrimaryUrl}" FontSize="14" FontWeight="Medium" />
+                                    <TextBlock Text="{Binding SecondaryInfo}" FontSize="12" Foreground="{StaticResource TextDimBrush}" />
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </AutoSuggestBox.ItemTemplate>
+                </AutoSuggestBox>
+                <FontIcon Glyph="&#xE756;"
+                          FontSize="14"
+                          Foreground="{StaticResource TextDimBrush}"
+                          HorizontalAlignment="Left"
+                          Margin="14,0,0,0"
                           VerticalAlignment="Center"
-                          VerticalContentAlignment="Center"
-                          HorizontalContentAlignment="Center">
-                <FontIcon x:Name="TerminalRememberIcon"
-                          Glyph="&#xE785;"
-                          FontFamily="Segoe MDL2 Assets" />
-            </ToggleButton>
+                          FontFamily="Segoe Fluent Icons"
+                          IsHitTestVisible="False" />
+            </Grid>
 
-            <ToggleButton Grid.Column="2"
-                          x:Name="RotationToggleButton"
-                          Style="{StaticResource ToolbarIconToggleStyle}"
-                          Checked="HandleRotationChanged"
-                          Unchecked="HandleRotationChanged"
-                          VerticalAlignment="Center"
-                          VerticalContentAlignment="Center"
-                          HorizontalContentAlignment="Center">
-                <FontIcon x:Name="RotationToggleIcon"
-                          Glyph="&#xE8D4;"
-                          FontFamily="Segoe MDL2 Assets" />
-            </ToggleButton>
+            <!-- Tools Group -->
+            <StackPanel Grid.Column="1" 
+                        Orientation="Horizontal"
+                        Spacing="4"
+                        VerticalAlignment="Center">
+                <ToggleButton x:Name="TerminalRememberToggleButton"
+                              Style="{StaticResource ToolbarIconToggleStyle}"
+                              Checked="HandleRememberChanged"
+                              Unchecked="HandleRememberChanged"
+                              Width="36" Height="36"
+                              ToolTipService.ToolTip="Remember Link">
+                    <FontIcon x:Name="TerminalRememberIcon" Glyph="&#xE735;" FontSize="14" FontFamily="Segoe Fluent Icons" />
+                </ToggleButton>
 
-            <Button Grid.Column="3"
+                <ToggleButton x:Name="RotationToggleButton"
+                              Style="{StaticResource ToolbarIconToggleStyle}"
+                              Checked="HandleRotationChanged"
+                              Unchecked="HandleRotationChanged"
+                              Width="36" Height="36"
+                              ToolTipService.ToolTip="Rotation Mode">
+                    <FontIcon Glyph="&#xE8D7;" FontSize="14" FontFamily="Segoe Fluent Icons" />
+                </ToggleButton>
+            </StackPanel>
+
+            <!-- Actions Menu -->
+            <Button Grid.Column="2"
                     Style="{StaticResource ToolbarIconButtonStyle}"
-                    Margin="{StaticResource NoThickness}">
+                    Width="36" Height="36"
+                    ToolTipService.ToolTip="More Actions">
                 <Button.Content>
-                    <FontIcon Glyph="&#xE713;"
-                              FontFamily="Segoe MDL2 Assets" />
+                    <FontIcon Glyph="&#xE713;" FontSize="14" FontFamily="Segoe Fluent Icons" />
                 </Button.Content>
                 <Button.Flyout>
                     <MenuFlyout>
-                        <MenuFlyoutItem Text="Add Link"
-                                        Click="HandleAddClicked">
-                            <MenuFlyoutItem.Icon>
-                                <FontIcon Glyph="&#xE710;" />
-                            </MenuFlyoutItem.Icon>
+                        <MenuFlyoutItem Text="Add Link" Click="HandleAddClicked">
+                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE710;" FontFamily="Segoe Fluent Icons" /></MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
-                        <MenuFlyoutItem Text="Edit Selected Link"
-                                        Click="HandleEditClicked">
-                            <MenuFlyoutItem.Icon>
-                                <FontIcon Glyph="&#xE70F;" />
-                            </MenuFlyoutItem.Icon>
+                        <MenuFlyoutItem Text="Edit Selected" Click="HandleEditClicked">
+                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE70F;" FontFamily="Segoe Fluent Icons" /></MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
                         <MenuFlyoutSeparator />
-                        <MenuFlyoutItem Text="Import"
-                                        Click="HandleImportClicked">
-                            <MenuFlyoutItem.Icon>
-                                <FontIcon Glyph="&#xE8B7;" />
-                            </MenuFlyoutItem.Icon>
+                        <MenuFlyoutItem Text="Import" Click="HandleImportClicked">
+                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8B7;" FontFamily="Segoe Fluent Icons" /></MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
-                        <MenuFlyoutItem Text="Export"
-                                        Click="HandleExportClicked">
-                            <MenuFlyoutItem.Icon>
-                                <FontIcon Glyph="&#xE74E;" />
-                            </MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                        <MenuFlyoutItem Text="Refresh Snippets"
-                                        Click="HandleRefreshClicked">
-                            <MenuFlyoutItem.Icon>
-                                <FontIcon Glyph="&#xE72C;" />
-                            </MenuFlyoutItem.Icon>
+                        <MenuFlyoutItem Text="Export" Click="HandleExportClicked">
+                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74E;" FontFamily="Segoe Fluent Icons" /></MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
                     </MenuFlyout>
                 </Button.Flyout>
             </Button>
 
-            <Button Grid.Column="4"
+            <!-- Primary Action -->
+            <Button Grid.Column="3"
                     x:Name="StartButton"
                     Style="{StaticResource StartButtonStyle}"
-                    Content="Start"
+                    Content="Launch"
                     Click="HandleStartClick"
-                    MinWidth="80"
+                    MinWidth="90"
+                    Height="36"
+                    FontSize="14"
+                    FontWeight="SemiBold"
                     VerticalAlignment="Center" />
         </Grid>
     </Border>

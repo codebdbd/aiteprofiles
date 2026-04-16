@@ -7,11 +7,20 @@ namespace AiteProfiles.Core.Design;
 
 internal static class MainPageVisualState
 {
-    public static void ApplyCategoryTab(TextBlock textBlock, Border underline, bool isActive)
+    public static void ApplyCategoryTab(Button button, TextBlock textBlock, bool isActive)
     {
-        textBlock.FontWeight = isActive ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
-        textBlock.Opacity = isActive ? DesignMetrics.ActiveOpacity : DesignMetrics.InactiveTabOpacity;
-        underline.Opacity = isActive ? DesignMetrics.ActiveOpacity : DesignMetrics.HiddenOpacity;
+        button.Background = isActive 
+            ? (Brush)Microsoft.UI.Xaml.Application.Current.Resources["SelectionBrush"] 
+            : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        
+        button.BorderBrush = isActive
+            ? (Brush)Microsoft.UI.Xaml.Application.Current.Resources["BorderSoftBrush"]
+            : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+
+        textBlock.FontWeight = isActive ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Medium;
+        textBlock.Foreground = isActive 
+            ? (Brush)Microsoft.UI.Xaml.Application.Current.Resources["TextPrimaryBrush"] 
+            : (Brush)Microsoft.UI.Xaml.Application.Current.Resources["TextMutedBrush"];
     }
 
     public static Brush ResolveProfileRowBackground(

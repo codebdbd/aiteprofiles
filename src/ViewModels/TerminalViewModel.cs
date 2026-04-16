@@ -58,7 +58,7 @@ public sealed partial class TerminalViewModel : ObservableObject
             loadTask = _loadTask;
         }
 
-        await loadTask.ConfigureAwait(false);
+        await loadTask;
     }
 
     [RelayCommand]
@@ -247,7 +247,7 @@ public sealed partial class TerminalViewModel : ObservableObject
     {
         try
         {
-            await RefreshAsync().ConfigureAwait(false);
+            await RefreshAsync();
             lock (_loadSync)
             {
                 _loaded = true;

@@ -230,7 +230,7 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            this.SystemBackdrop = new MicaBackdrop();
+            this.SystemBackdrop = new MicaBackdrop() { Kind = Microsoft.UI.Composition.SystemBackdrops.MicaKind.BaseAlt };
         }
         catch (Exception ex)
         {

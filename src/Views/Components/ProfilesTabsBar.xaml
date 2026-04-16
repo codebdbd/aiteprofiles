@@ -2,7 +2,8 @@
     x:Class="AiteProfiles.Views.Components.ProfilesTabsBar"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Border Style="{StaticResource SurfacePanelStyle}">
+    <Border Style="{StaticResource SurfacePanelStyle}"
+            Background="{StaticResource PanelBackdropBaseBrush}">
         <Grid ColumnSpacing="{StaticResource ControlSpacingWide}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
@@ -10,17 +11,18 @@
             </Grid.ColumnDefinitions>
             <StackPanel Grid.Column="0"
                         Orientation="Horizontal"
-                        Spacing="{StaticResource ControlSpacingWide}">
+                        Spacing="4">
                 <Button x:Name="AllTabButton"
                         Click="HandleAllTabClick"
                         Style="{StaticResource TabStripButtonStyle}">
-                    <StackPanel Spacing="{StaticResource ControlSpacingTight}">
+                    <StackPanel Spacing="4">
                         <TextBlock x:Name="AllTabText"
                                    Text="All"
                                    Style="{StaticResource TabLabelTextStyle}"
                                    FontWeight="SemiBold" />
                         <Border x:Name="AllTabUnderline"
-                                Height="{StaticResource TabUnderlineHeight}"
+                                Height="2"
+                                CornerRadius="1"
                                 Background="{StaticResource AccentStrongBrush}" />
                     </StackPanel>
                 </Button>
@@ -28,12 +30,13 @@
                 <Button x:Name="FavoritesTabButton"
                         Click="HandleFavoritesTabClick"
                         Style="{StaticResource TabStripButtonStyle}">
-                    <StackPanel Spacing="{StaticResource ControlSpacingTight}">
+                    <StackPanel Spacing="4">
                         <TextBlock x:Name="FavoritesTabText"
                                    Text="Favorites"
                                    Style="{StaticResource TabLabelMutedTextStyle}" />
                         <Border x:Name="FavoritesTabUnderline"
-                                Height="{StaticResource TabUnderlineHeight}"
+                                Height="2"
+                                CornerRadius="1"
                                 Background="{StaticResource AccentStrongBrush}"
                                 Opacity="0" />
                     </StackPanel>
@@ -42,12 +45,13 @@
                 <Button x:Name="FarmTabButton"
                         Click="HandleFarmTabClick"
                         Style="{StaticResource TabStripButtonStyle}">
-                    <StackPanel Spacing="{StaticResource ControlSpacingTight}">
+                    <StackPanel Spacing="4">
                         <TextBlock x:Name="FarmTabText"
                                    Text="Farm"
                                    Style="{StaticResource TabLabelMutedTextStyle}" />
                         <Border x:Name="FarmTabUnderline"
-                                Height="{StaticResource TabUnderlineHeight}"
+                                Height="2"
+                                CornerRadius="1"
                                 Background="{StaticResource AccentStrongBrush}"
                                 Opacity="0" />
                     </StackPanel>
@@ -58,7 +62,8 @@
                      x:Name="SearchBox"
                      Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                      PlaceholderText="{Binding SearchPlaceholder, Mode=OneWay}"
-                     VerticalContentAlignment="Center" />
+                     VerticalContentAlignment="Center"
+                     HorizontalAlignment="Stretch" />
         </Grid>
     </Border>
 </UserControl>

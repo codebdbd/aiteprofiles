@@ -44,41 +44,40 @@
     <x:Double x:Key="SecondaryTextOpacity">0.62</x:Double>
     <x:Double x:Key="BodyFontSize">14</x:Double>
     <x:Double x:Key="CaptionFontSize">12</x:Double>
-    <x:Double x:Key="SuggestionFontSize">13</x:Double>
-    <x:Double x:Key="SectionTitleFontSize">20</x:Double>
-    <CornerRadius x:Key="ControlCornerRadius">6</CornerRadius>
-    <CornerRadius x:Key="ActionCornerRadius">4</CornerRadius>
-    <CornerRadius x:Key="PanelCornerRadius">10</CornerRadius>
+    <x:Double x:Key="SuggestionFontSize">14</x:Double>
+    <x:Double x:Key="SectionTitleFontSize">24</x:Double>
 
-    <Color x:Key="Bg0Color">#FF1F1F1F</Color>
-    <Color x:Key="Bg1Color">#FF181818</Color>
-    <Color x:Key="PanelColor">#FF2A2A2A</Color>
-    <Color x:Key="AccentColor">#FF60A5FA</Color>
-    <Color x:Key="TextPrimaryColor">#FFF5F5F5</Color>
-    <Color x:Key="TextMutedColor">#FFCACACA</Color>
-    <Color x:Key="TextDimColor">#FF9D9D9D</Color>
-    <Color x:Key="SelectionColor">#FF4E6785</Color>
-    <Color x:Key="HoverColor">#0EFFFFFF</Color>
-    <Color x:Key="BorderSoftColor">#4DFFFFFF</Color>
-    <Color x:Key="PanelRaisedColor">#FF313131</Color>
-    <Color x:Key="AccentStrongColor">#FF5B9CF1</Color>
+    <CornerRadius x:Key="ControlCornerRadius">8</CornerRadius>
+    <CornerRadius x:Key="ActionCornerRadius">8</CornerRadius>
+    <CornerRadius x:Key="PanelCornerRadius">12</CornerRadius>
+
+    <!-- Palette (Windows 2026 - Mica Alt / Layered Style) -->
+    <Color x:Key="Bg0Color">#080808</Color>
+    <Color x:Key="Bg1Color">#0C0C0D</Color>
+    <Color x:Key="PanelColor">#1A1A1C</Color>
+    <Color x:Key="AccentColor">#0078D4</Color> <!-- Modern Windows Blue -->
+    <Color x:Key="AccentStrongColor">#2B88D8</Color>
+    <Color x:Key="AccentSoftColor">#150078D4</Color>
+    <Color x:Key="TextPrimaryColor">#F4F4F5</Color>
+    <Color x:Key="TextMutedColor">#A1A1AA</Color>
+    <Color x:Key="TextDimColor">#71717A</Color>
+    <Color x:Key="BorderSoftColor">#27272A</Color>
+    <Color x:Key="BorderStrongColor">#3F3F46</Color>
+    <Color x:Key="HoverColor">#27272A</Color>
+    <Color x:Key="SelectionColor">#3F3F46</Color>
+    <Color x:Key="PanelRaisedColor">#27272A</Color>
 
     <SolidColorBrush x:Key="Bg0Brush" Color="{StaticResource Bg0Color}" />
     <SolidColorBrush x:Key="Bg1Brush" Color="{StaticResource Bg1Color}" />
-    <SolidColorBrush x:Key="PanelBrush" Color="{StaticResource PanelColor}" />
-    <SolidColorBrush x:Key="PanelBackdropBaseBrush" Color="#FF2D2D2D" />
+    <SolidColorBrush x:Key="PanelBrush" Color="{StaticResource PanelColor}" Opacity="0.8" />
+    <SolidColorBrush x:Key="PanelBackdropBaseBrush" Color="#1A1A1C" Opacity="0.7" />
     <SolidColorBrush x:Key="PanelRaisedBrush" Color="{StaticResource PanelRaisedColor}" />
+    
     <LinearGradientBrush x:Key="PanelBackdropGradientBrush" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Color="#00FFFFFF" Offset="0.0" />
-        <GradientStop Color="#00FFFFFF" Offset="0.35" />
-        <GradientStop Color="#00FFFFFF" Offset="0.65" />
+        <GradientStop Color="#0DFFFFFF" Offset="0.0" />
         <GradientStop Color="#00FFFFFF" Offset="1.0" />
     </LinearGradientBrush>
-    <LinearGradientBrush x:Key="PanelBackdropShadowBrush" StartPoint="0,0" EndPoint="0,1">
-        <GradientStop Color="#26000000" Offset="0.0" />
-        <GradientStop Color="#14000000" Offset="0.55" />
-        <GradientStop Color="#30000000" Offset="1.0" />
-    </LinearGradientBrush>
+
     <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
     <SolidColorBrush x:Key="AccentStrongBrush" Color="{StaticResource AccentStrongColor}" />
     <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimaryColor}" />
@@ -87,10 +86,10 @@
     <SolidColorBrush x:Key="SelectionBrush" Color="{StaticResource SelectionColor}" />
     <SolidColorBrush x:Key="HoverBrush" Color="{StaticResource HoverColor}" />
     <SolidColorBrush x:Key="BorderSoftBrush" Color="{StaticResource BorderSoftColor}" />
-    <SolidColorBrush x:Key="ProfilesGridRowBrush" Color="#00000000" />
+    <SolidColorBrush x:Key="BorderStrongBrush" Color="{StaticResource BorderStrongColor}" />
+    <SolidColorBrush x:Key="ProfilesGridRowBrush" Color="Transparent" />
     <SolidColorBrush x:Key="ProfilesGridRowHoverBrush" Color="{StaticResource HoverColor}" />
     <SolidColorBrush x:Key="ProfilesGridRowSelectedBrush" Color="{StaticResource SelectionColor}" />
-    <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="{StaticResource HoverColor}" />
     <SolidColorBrush x:Key="DataGridCellFocusVisualPrimaryBrush" Color="Transparent" />
     <SolidColorBrush x:Key="DataGridCellFocusVisualSecondaryBrush" Color="Transparent" />
     <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="Transparent" />
@@ -98,12 +97,12 @@
 
     <Style TargetType="TextBlock">
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
-        <Setter Property="FontFamily" Value="Segoe UI" />
+        <Setter Property="FontFamily" Value="Segoe UI Variable Text" />
     </Style>
 
     <Style x:Key="SectionTitleTextStyle" TargetType="TextBlock">
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
-        <Setter Property="FontFamily" Value="Segoe UI" />
+        <Setter Property="FontFamily" Value="Segoe UI Variable Display" />
         <Setter Property="FontSize" Value="{StaticResource SectionTitleFontSize}" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
@@ -112,7 +111,7 @@
         <Setter Property="Background" Value="{StaticResource PanelBackdropBaseBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource BorderSoftBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="CornerRadius" Value="{StaticResource PanelCornerRadius}" />
         <Setter Property="Padding" Value="{StaticResource PanelPadding}" />
     </Style>
 
@@ -122,10 +121,10 @@
 
     <Style TargetType="TextBox">
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
-        <Setter Property="Background" Value="{StaticResource PanelBackdropBaseBrush}" />
+        <Setter Property="Background" Value="{StaticResource PanelRaisedBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource BorderSoftBrush}" />
         <Setter Property="SelectionHighlightColor" Value="{StaticResource AccentBrush}" />
-        <Setter Property="FontFamily" Value="Segoe UI" />
+        <Setter Property="FontFamily" Value="Segoe UI Variable Text" />
         <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
         <Setter Property="MinHeight" Value="{StaticResource InputControlHeight}" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -135,9 +134,9 @@
 
     <Style TargetType="AutoSuggestBox">
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
-        <Setter Property="Background" Value="{StaticResource PanelBackdropBaseBrush}" />
+        <Setter Property="Background" Value="{StaticResource PanelRaisedBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource BorderSoftBrush}" />
-        <Setter Property="FontFamily" Value="Segoe UI" />
+        <Setter Property="FontFamily" Value="Segoe UI Variable Text" />
         <Setter Property="MinHeight" Value="{StaticResource InputControlHeight}" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Padding" Value="{StaticResource InputPadding}" />
@@ -145,11 +144,12 @@
 
     <Style x:Key="QuickLinkSuggestionItemStyle" TargetType="ListViewItem">
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
-        <Setter Property="Background" Value="{StaticResource PanelBrush}" />
-        <Setter Property="BorderThickness" Value="{StaticResource NoThickness}" />
-        <Setter Property="Padding" Value="{StaticResource NoThickness}" />
-        <Setter Property="MinHeight" Value="28" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="8,4" />
+        <Setter Property="MinHeight" Value="32" />
         <Setter Property="UseSystemFocusVisuals" Value="False" />
+        <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
     </Style>
 
     <Style x:Key="ButtonStyle" TargetType="Button">
@@ -158,7 +158,7 @@
         <Setter Property="BorderBrush" Value="{StaticResource BorderSoftBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
-        <Setter Property="FontFamily" Value="Segoe UI" />
+        <Setter Property="FontFamily" Value="Segoe UI Variable Text" />
         <Setter Property="MinHeight" Value="{StaticResource InputControlHeight}" />
         <Setter Property="Padding" Value="{StaticResource ControlPaddingCompact}" />
     </Style>
@@ -166,8 +166,9 @@
     <Style TargetType="Button" BasedOn="{StaticResource ButtonStyle}" />
 
     <Style x:Key="ToolbarIconButtonStyle" TargetType="Button" BasedOn="{StaticResource ButtonStyle}">
-        <Setter Property="Background" Value="{StaticResource PanelRaisedBrush}" />
-        <Setter Property="Padding" Value="{StaticResource NoThickness}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
         <Setter Property="MinWidth" Value="{StaticResource ToolbarButtonSize}" />
         <Setter Property="MinHeight" Value="{StaticResource ToolbarButtonSize}" />
         <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
@@ -175,10 +176,10 @@
 
     <Style x:Key="ToolbarIconToggleStyle" TargetType="ToggleButton">
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
-        <Setter Property="Background" Value="{StaticResource PanelRaisedBrush}" />
+        <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderBrush" Value="{StaticResource BorderSoftBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Padding" Value="{StaticResource NoThickness}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
         <Setter Property="MinWidth" Value="{StaticResource ToolbarButtonSize}" />
         <Setter Property="MinHeight" Value="{StaticResource ToolbarButtonSize}" />
         <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
@@ -186,7 +187,7 @@
 
     <Style x:Key="TableActionButtonStyle" TargetType="Button" BasedOn="{StaticResource ButtonStyle}">
         <Setter Property="Background" Value="#0DFFFFFF" />
-        <Setter Property="Padding" Value="{StaticResource NoThickness}" />
+        <Setter Property="Padding" Value="0" />
         <Setter Property="MinWidth" Value="{StaticResource TableActionButtonWidth}" />
         <Setter Property="MinHeight" Value="{StaticResource TableActionButtonHeight}" />
         <Setter Property="CornerRadius" Value="{StaticResource ActionCornerRadius}" />
@@ -207,11 +208,12 @@
     </Style>
 
     <Style x:Key="DataGridSelectionCheckBoxStyle" TargetType="CheckBox">
-        <Setter Property="Padding" Value="{StaticResource NoThickness}" />
+        <Setter Property="Padding" Value="0" />
         <Setter Property="MinWidth" Value="{StaticResource CheckboxVisualSize}" />
         <Setter Property="MinHeight" Value="{StaticResource CheckboxVisualSize}" />
         <Setter Property="HorizontalAlignment" Value="Center" />
         <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="UseSystemFocusVisuals" Value="False" />
     </Style>
 
     <Style x:Key="TabLabelTextStyle" TargetType="TextBlock">
@@ -231,7 +233,7 @@
     </Style>
 
     <Style x:Key="ProfileMetaIconStyle" TargetType="FontIcon">
-        <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+        <Setter Property="FontFamily" Value="Segoe Fluent Icons" />
         <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}" />
         <Setter Property="Opacity" Value="{StaticResource SubtleIconOpacity}" />
     </Style>
@@ -258,7 +260,7 @@
     <Style x:Key="ProfileThumbnailFrameStyle" TargetType="Border">
         <Setter Property="Width" Value="{StaticResource ThumbnailSize}" />
         <Setter Property="Height" Value="{StaticResource ThumbnailSize}" />
-        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="CornerRadius" Value="8" />
         <Setter Property="BorderBrush" Value="{StaticResource BorderSoftBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="HorizontalAlignment" Value="Left" />
@@ -268,31 +270,34 @@
     </Style>
 
     <Style x:Key="ProfilesGridStyle" TargetType="controls:DataGrid">
-        <Setter Property="Background" Value="{StaticResource PanelBackdropBaseBrush}" />
-        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="CanUserReorderColumns" Value="False" />
-        <Setter Property="CanUserResizeColumns" Value="False" />
-        <Setter Property="CanUserSortColumns" Value="True" />
         <Setter Property="GridLinesVisibility" Value="Horizontal" />
-        <Setter Property="HorizontalGridLinesBrush" Value="Transparent" />
-        <Setter Property="VerticalGridLinesBrush" Value="Transparent" />
-        <Setter Property="RowBackground" Value="Transparent" />
-        <Setter Property="AlternatingRowBackground" Value="Transparent" />
-        <Setter Property="RowHeight" Value="64" />
+        <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource BorderSoftBrush}" />
+        <Setter Property="RowHeight" Value="68" />
         <Setter Property="ColumnHeaderHeight" Value="40" />
         <Setter Property="HeadersVisibility" Value="Column" />
+        <Setter Property="CanUserSortColumns" Value="True" />
+        <Setter Property="CanUserResizeColumns" Value="False" />
+        <Setter Property="CanUserReorderColumns" Value="False" />
+        <Setter Property="SelectionMode" Value="Extended" />
+        <Setter Property="RowBackground" Value="Transparent" />
+        <Setter Property="AlternatingRowBackground" Value="Transparent" />
         <Setter Property="UseSystemFocusVisuals" Value="False" />
+        <Setter Property="FocusVisualPrimaryThickness" Value="0" />
+        <Setter Property="FocusVisualSecondaryThickness" Value="0" />
+        <Setter Property="FocusVisualPrimaryBrush" Value="Transparent" />
+        <Setter Property="FocusVisualSecondaryBrush" Value="Transparent" />
     </Style>
 
     <Style x:Key="ProfilesGridColumnHeaderStyle" TargetType="controlsPrimitives:DataGridColumnHeader">
-        <Setter Property="Background" Value="{StaticResource PanelBackdropBaseBrush}" />
+        <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderBrush" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Padding" Value="8,0,8,0" />
+        <Setter Property="Padding" Value="12,0,12,0" />
         <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
         <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}" />
-        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="controlsPrimitives:DataGridColumnHeader">
@@ -315,25 +320,29 @@
     <Style x:Key="ProfilesGridRowStyle" TargetType="controls:DataGridRow">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderBrush" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="{StaticResource NoThickness}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+        <Setter Property="IsTabStop" Value="False" />
     </Style>
 
     <Style x:Key="ProfilesGridCellStyle" TargetType="controls:DataGridCell">
-        <Setter Property="Padding" Value="{StaticResource NoThickness}" />
+        <Setter Property="Padding" Value="0" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderBrush" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="{StaticResource NoThickness}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="IsTabStop" Value="False" />
         <Setter Property="UseSystemFocusVisuals" Value="False" />
-        <Setter Property="FocusVisualPrimaryThickness" Value="{StaticResource NoThickness}" />
-        <Setter Property="FocusVisualSecondaryThickness" Value="{StaticResource NoThickness}" />
-        <Setter Property="FocusVisualPrimaryBrush" Value="{StaticResource DataGridCellFocusVisualPrimaryBrush}" />
-        <Setter Property="FocusVisualSecondaryBrush" Value="{StaticResource DataGridCellFocusVisualSecondaryBrush}" />
+        <Setter Property="FocusVisualPrimaryThickness" Value="0" />
+        <Setter Property="FocusVisualSecondaryThickness" Value="0" />
+        <Setter Property="FocusVisualPrimaryBrush" Value="Transparent" />
+        <Setter Property="FocusVisualSecondaryBrush" Value="Transparent" />
     </Style>
 
     <Style TargetType="ListView">
         <Setter Property="Background" Value="{StaticResource PanelBackdropBaseBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource BorderSoftBrush}" />
         <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{StaticResource PanelCornerRadius}" />
     </Style>
 
     <Style TargetType="ProgressRing">
@@ -343,6 +352,8 @@
     <Style TargetType="MenuFlyoutPresenter">
         <Setter Property="Background" Value="{StaticResource PanelBackdropBaseBrush}" />
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+        <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+        <Setter Property="Padding" Value="4" />
     </Style>
 
     <Style x:Key="SectionHeaderButtonStyle" TargetType="Button" BasedOn="{StaticResource ButtonStyle}">
@@ -353,8 +364,9 @@
     <Style x:Key="TabStripButtonStyle" TargetType="Button">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderBrush" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="{StaticResource NoThickness}" />
-        <Setter Property="Padding" Value="8,2" />
-        <Setter Property="MinHeight" Value="{StaticResource NoThickness}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="12,6" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
     </Style>
 </ResourceDictionary>
