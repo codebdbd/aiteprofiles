@@ -35,6 +35,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private bool _disposed;
     private bool _initialLoadDone;
     private bool _suppressRefreshErrors;
+    private DateTimeOffset _lastSilentRefreshAtUtc = DateTimeOffset.MinValue;
     private bool _favoritePersistInflight;
     private bool _favoritePersistPending;
     private bool _favoriteTarget = true;
@@ -46,6 +47,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private int _lastSortColumn = 4;
     private bool _lastSortAscending = true;
     private CancellationTokenSource? _searchDebounceCts;
+    private static readonly TimeSpan SilentLaunchRefreshCooldown = TimeSpan.FromSeconds(15);
 
     public MainViewModel(
         ProfilesStore store,
@@ -316,7 +318,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         if (launched)
         {
-            _ = StartRefreshAsync(initial: true, suppressErrors: true);
+            TryStartSilentLaunchRefresh();
         }
     }
 
@@ -514,14 +516,51 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        var started = _refreshController.Start(initial);
-        if (!started)
+        if (suppressErrors)
+        {
+            if (_refreshController.IsRefreshing())
+            {
+                return;
+            }
+
+            // Set before Start to avoid a race where Fail is signaled immediately.
+            _suppressRefreshErrors = true;
+            var silentStarted = _refreshController.Start(initial);
+            if (!silentStarted)
+            {
+                _suppressRefreshErrors = false;
+                return;
+            }
+        }
+        else
+        {
+            var started = _refreshController.Start(initial);
+            if (!started)
+            {
+                return;
+            }
+
+            _suppressRefreshErrors = false;
+        }
+
+        await Task.CompletedTask.ConfigureAwait(false);
+    }
+
+    private void TryStartSilentLaunchRefresh()
+    {
+        if (_disposed || _refreshController.IsRefreshing())
         {
             return;
         }
 
-        _suppressRefreshErrors = suppressErrors;
-        await Task.CompletedTask.ConfigureAwait(false);
+        var now = DateTimeOffset.UtcNow;
+        if (now - _lastSilentRefreshAtUtc < SilentLaunchRefreshCooldown)
+        {
+            return;
+        }
+
+        _lastSilentRefreshAtUtc = now;
+        _ = StartRefreshAsync(initial: true, suppressErrors: true);
     }
 
     private void OnRefreshBusyChanged(bool busy)
