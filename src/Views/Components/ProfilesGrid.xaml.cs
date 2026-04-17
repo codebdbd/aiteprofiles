@@ -1,5 +1,4 @@
 using AiteProfiles.ViewModels;
-using CommunityToolkit.WinUI.UI.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -15,6 +14,7 @@ public sealed partial class ProfilesGrid : UserControl
 {
     private CheckBox? _selectAllCheckBox;
     private bool _updatingSelectAllState;
+    private List<ProfileListItemViewModel> _cachedSelectedItems = [];
 
     public ProfilesGrid()
     {
@@ -22,7 +22,6 @@ public sealed partial class ProfilesGrid : UserControl
     }
 
     public event SelectionChangedEventHandler? SelectionChanged;
-    public event EventHandler<DataGridColumnEventArgs>? Sorting;
     public event RightTappedEventHandler? GridRightTapped;
     public event DoubleTappedEventHandler? GridDoubleTapped;
     public event KeyEventHandler? GridKeyDown;
@@ -44,6 +43,8 @@ public sealed partial class ProfilesGrid : UserControl
     public event RoutedEventHandler? MenuCopyEmailClicked;
     public event RoutedEventHandler? MenuOpenFolderClicked;
     public event RoutedEventHandler? MenuCreateProfileClicked;
+    public event RoutedEventHandler? ProfileHeaderClicked;
+    public event RoutedEventHandler? TimeHeaderClicked;
 
     public object? SelectedItem
     {
@@ -57,13 +58,17 @@ public sealed partial class ProfilesGrid : UserControl
         set => ProfilesListView.SelectedIndex = value;
     }
 
-    public IList SelectedItems => ProfilesListView.SelectedItems;
+    public IList SelectedItems => (IList)ProfilesListView.SelectedItems;
 
-    public IReadOnlyList<DataGridColumn> Columns => ProfilesListView.Columns;
+    public ProfileListItemViewModel? ContextItem { get; private set; }
 
     public bool FocusGrid() => ProfilesListView.Focus(FocusState.Programmatic);
 
-    public void ClearSelectedItems() => ProfilesListView.SelectedItems.Clear();
+    public void ClearSelectedItems()
+    {
+        ProfilesListView.SelectedItem = null;
+        _cachedSelectedItems = [];
+    }
 
     public List<ProfileListItemViewModel> GetBoundItems()
     {
@@ -72,25 +77,29 @@ public sealed partial class ProfilesGrid : UserControl
             : [];
     }
 
-    private List<ProfileListItemViewModel> _cachedSelectedItems = [];
+    public List<ProfileListItemViewModel> GetGridSelectedItems() => _cachedSelectedItems;
 
-    public List<ProfileListItemViewModel> GetGridSelectedItems()
+    public void SetContextItem(ProfileListItemViewModel? item)
     {
-        return _cachedSelectedItems;
+        ContextItem = item;
     }
 
-    private void UpdateCachedSelectedItems()
+    public bool TryGetRowItemFromSource(DependencyObject? source, out ProfileListItemViewModel? item)
     {
-        var items = new List<ProfileListItemViewModel>();
-        var selected = ProfilesListView.SelectedItems;
-        for (var i = 0; i < selected.Count; i++)
+        var current = source;
+        while (current is not null)
         {
-            if (selected[i] is ProfileListItemViewModel item)
+            if (current is ListViewItem container && container.Content is ProfileListItemViewModel rowItem)
             {
-                items.Add(item);
+                item = rowItem;
+                return true;
             }
+
+            current = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(current);
         }
-        _cachedSelectedItems = items;
+
+        item = null;
+        return false;
     }
 
     public void UpdateSelectAllState(int totalCount, int selectedCount)
@@ -156,19 +165,18 @@ public sealed partial class ProfilesGrid : UserControl
     public void SelectOnly(ProfileListItemViewModel item)
     {
         ProfilesListView.SelectedItem = item;
-        ProfilesListView.SelectedItems.Clear();
-        ProfilesListView.SelectedItems.Add(item);
+        UpdateCachedSelectedItems();
     }
 
     public void RefreshRowVisuals()
     {
-        // Standard DataGrid states are used; no custom row visual refresh is applied.
     }
 
-    public void RefreshSingleRowVisual(DataGridRow row)
+    private void UpdateCachedSelectedItems()
     {
-        _ = row;
-        // Standard DataGrid states are used; no custom row visual refresh is applied.
+        _cachedSelectedItems = ProfilesListView.SelectedItem is ProfileListItemViewModel item
+            ? [item]
+            : [];
     }
 
     private void HandleSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -177,12 +185,20 @@ public sealed partial class ProfilesGrid : UserControl
         SelectionChanged?.Invoke(sender, e);
     }
 
-    private void HandleSorting(object sender, DataGridColumnEventArgs e)
+    private void HandleRightTapped(object sender, RightTappedRoutedEventArgs e)
     {
-        Sorting?.Invoke(sender, e);
+        if (TryGetRowItemFromSource(e.OriginalSource as DependencyObject, out var item))
+        {
+            ContextItem = item;
+        }
+        else
+        {
+            ContextItem = null;
+        }
+
+        GridRightTapped?.Invoke(sender, e);
     }
 
-    private void HandleRightTapped(object sender, RightTappedRoutedEventArgs e) => GridRightTapped?.Invoke(sender, e);
     private void HandleDoubleTapped(object sender, DoubleTappedRoutedEventArgs e) => GridDoubleTapped?.Invoke(sender, e);
     private void HandleKeyDown(object sender, KeyRoutedEventArgs e) => GridKeyDown?.Invoke(sender, e);
 
@@ -205,6 +221,8 @@ public sealed partial class ProfilesGrid : UserControl
         SelectAllClicked?.Invoke(sender, e);
     }
 
+    private void HandleProfileHeaderClicked(object sender, RoutedEventArgs e) => ProfileHeaderClicked?.Invoke(sender, e);
+    private void HandleTimeHeaderClicked(object sender, RoutedEventArgs e) => TimeHeaderClicked?.Invoke(sender, e);
     private void HandleProfileCheckBoxClicked(object sender, RoutedEventArgs e) => ProfileCheckBoxClicked?.Invoke(sender, e);
     private void HandleFavoriteCategoryClicked(object sender, RoutedEventArgs e) => FavoriteCategoryClicked?.Invoke(sender, e);
     private void HandleFarmCategoryClicked(object sender, RoutedEventArgs e) => FarmCategoryClicked?.Invoke(sender, e);
@@ -222,5 +240,4 @@ public sealed partial class ProfilesGrid : UserControl
     private void HandleMenuCopyEmailClicked(object sender, RoutedEventArgs e) => MenuCopyEmailClicked?.Invoke(sender, e);
     private void HandleMenuOpenFolderClicked(object sender, RoutedEventArgs e) => MenuOpenFolderClicked?.Invoke(sender, e);
     private void HandleMenuCreateProfileClicked(object sender, RoutedEventArgs e) => MenuCreateProfileClicked?.Invoke(sender, e);
-
 }

@@ -15,10 +15,12 @@ public sealed partial class ProfilesTabsBar : UserControl
     public event RoutedEventHandler? AllTabClick;
     public event RoutedEventHandler? FavoritesTabClick;
     public event RoutedEventHandler? FarmTabClick;
+    public event RoutedEventHandler? ScanClick;
 
     private void HandleAllTabClick(object sender, RoutedEventArgs e) => AllTabClick?.Invoke(sender, e);
     private void HandleFavoritesTabClick(object sender, RoutedEventArgs e) => FavoritesTabClick?.Invoke(sender, e);
     private void HandleFarmTabClick(object sender, RoutedEventArgs e) => FarmTabClick?.Invoke(sender, e);
+    private void HandleScanClick(object sender, RoutedEventArgs e) => ScanClick?.Invoke(sender, e);
 
     public bool FocusSearch()
     {

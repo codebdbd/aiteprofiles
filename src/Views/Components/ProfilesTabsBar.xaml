@@ -6,8 +6,9 @@
             Padding="16,8"
             Background="{StaticResource PanelBackdropBaseBrush}"
             BorderBrush="{StaticResource ElevationBorderBrush}">
-        <Grid ColumnSpacing="16">
+        <Grid ColumnSpacing="12">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
@@ -60,7 +61,14 @@
                 </Button>
             </StackPanel>
 
-            <TextBox Grid.Column="1"
+            <Button Grid.Column="1"
+                    x:Name="ScanButton"
+                    Click="HandleScanClick"
+                    MinWidth="88"
+                    Style="{StaticResource ButtonStyle}"
+                    Content="Scan" />
+
+            <TextBox Grid.Column="2"
                      x:Name="SearchBox"
                      Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                      PlaceholderText="{Binding SearchPlaceholder, Mode=OneWay}"

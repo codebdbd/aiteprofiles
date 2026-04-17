@@ -3,7 +3,6 @@ using AiteProfiles.Core.Design;
 using AiteProfiles.Models;
 using AiteProfiles.ViewModels;
 using AiteProfiles.Views.Components;
-using CommunityToolkit.WinUI.UI.Controls;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -62,9 +61,11 @@ public sealed partial class MainPage : Page
         TabsBar.AllTabClick += AllTabClicked;
         TabsBar.FavoritesTabClick += FavoritesTabClicked;
         TabsBar.FarmTabClick += FarmTabClicked;
+        TabsBar.ScanClick += ScanClicked;
 
         ProfilesGrid.SelectionChanged += ProfilesSelectionChanged;
-        ProfilesGrid.Sorting += ProfilesListSorting;
+        ProfilesGrid.ProfileHeaderClicked += ProfileHeaderClicked;
+        ProfilesGrid.TimeHeaderClicked += TimeHeaderClicked;
         ProfilesGrid.GridRightTapped += ProfilesListRightTapped;
         ProfilesGrid.GridDoubleTapped += ProfilesDoubleTapped;
         ProfilesGrid.GridKeyDown += ProfilesListKeyDown;
@@ -124,8 +125,10 @@ public sealed partial class MainPage : Page
         TabsBar.AllTabClick -= AllTabClicked;
         TabsBar.FavoritesTabClick -= FavoritesTabClicked;
         TabsBar.FarmTabClick -= FarmTabClicked;
+        TabsBar.ScanClick -= ScanClicked;
         ProfilesGrid.SelectionChanged -= ProfilesSelectionChanged;
-        ProfilesGrid.Sorting -= ProfilesListSorting;
+        ProfilesGrid.ProfileHeaderClicked -= ProfileHeaderClicked;
+        ProfilesGrid.TimeHeaderClicked -= TimeHeaderClicked;
         ProfilesGrid.GridRightTapped -= ProfilesListRightTapped;
         ProfilesGrid.GridDoubleTapped -= ProfilesDoubleTapped;
         ProfilesGrid.GridKeyDown -= ProfilesListKeyDown;
@@ -184,7 +187,7 @@ public sealed partial class MainPage : Page
 
     private void FocusProfilesTable()
     {
-        if (GetProfileItems().Count > 0 && ProfilesGrid.SelectedItems.Count == 0)
+        if (GetProfileItems().Count > 0 && ProfilesGrid.SelectedIndex < 0)
         {
             ProfilesGrid.SelectedIndex = 0;
         }
@@ -198,12 +201,7 @@ public sealed partial class MainPage : Page
         ViewModel.UpdateSelection(selection);
         UpdateSelectAllProfilesCheckBoxState();
         UpdateLaunchButtonState();
-        
-        // Defer context menu state update to let the UI thread breathe
-        _ = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-        {
-            ProfilesGrid.ApplyContextMenuState(selection.Count);
-        });
+        ProfilesGrid.ApplyContextMenuState(selection.Count);
     }
 
     private void ProfileCheckBoxClicked(object sender, RoutedEventArgs e)
@@ -252,26 +250,14 @@ public sealed partial class MainPage : Page
 
     private void ProfilesListRightTapped(object sender, RightTappedRoutedEventArgs e)
     {
-        if (sender is not DataGrid dataGrid)
+        _ = sender;
+        if (!ProfilesGrid.TryGetRowItemFromSource(e.OriginalSource as DependencyObject, out var profileItem) ||
+            profileItem is null)
         {
             return;
         }
 
-        var source = e.OriginalSource as DependencyObject;
-        if (FindAncestor<DataGridRow>(source) is not DataGridRow row ||
-            row.DataContext is not ProfileListItemViewModel profileItem)
-        {
-            return;
-        }
-
-        if (!profileItem.IsSelected)
-        {
-            dataGrid.SelectedItem = profileItem;
-            dataGrid.SelectedItems.Clear();
-            dataGrid.SelectedItems.Add(profileItem);
-            // ViewModel.UpdateSelection is called via ProfilesSelectionChanged
-            // Refresh visuals is handled via HandleSelectionChanged in ProfilesGrid
-        }
+        ProfilesGrid.SetContextItem(profileItem);
     }
 
     private void ProfilesDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
@@ -412,43 +398,11 @@ public sealed partial class MainPage : Page
         ViewModel.SetSortColumn(2);
     }
 
-    private void ProfilesListSorting(object? sender, DataGridColumnEventArgs e)
-    {
-        _ = sender;
-        if (e.Column?.Tag is null)
-        {
-            return;
-        }
-
-        var sortKey = e.Column.Tag.ToString();
-        if (!int.TryParse(sortKey, out var column))
-        {
-            return;
-        }
-
-        var nextDirection = e.Column.SortDirection == DataGridSortDirection.Ascending
-            ? DataGridSortDirection.Descending
-            : DataGridSortDirection.Ascending;
-
-        ViewModel.SetSortColumn(column);
-
-        foreach (var gridColumn in ProfilesGrid.Columns)
-        {
-            if (!ReferenceEquals(gridColumn, e.Column))
-            {
-                gridColumn.SortDirection = null;
-            }
-        }
-
-        e.Column.SortDirection = nextDirection;
-        ProfilesGrid.RefreshRowVisuals();
-    }
-
     private void ContextFlyoutOpening(MenuFlyout sender, object e)
     {
         _ = sender;
         _ = e;
-        // Selection state is already updated in ProfilesSelectionChanged or ProfilesListRightTapped.
+        ProfilesGrid.ApplyContextMenuState(GetContextSelectedProfileItems().Count);
     }
 
     private List<ProfileListItemViewModel> GetContextSelectedProfileItems()
@@ -463,6 +417,11 @@ public sealed partial class MainPage : Page
         if (gridSelected.Count > 0)
         {
             return gridSelected;
+        }
+
+        if (ProfilesGrid.ContextItem is ProfileListItemViewModel contextItem)
+        {
+            return [contextItem];
         }
 
         return ProfilesGrid.SelectedItem is ProfileListItemViewModel single
@@ -878,6 +837,8 @@ public sealed partial class MainPage : Page
         ExecuteCommand(ViewModel.RefreshCommand);
     }
 
+    private void ScanClicked(object sender, RoutedEventArgs e) => ExecuteCommand(ViewModel.RefreshCommand, sender, e);
+
     private void SearchAcceleratorInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         _ = sender;
@@ -1278,7 +1239,7 @@ public sealed partial class MainPage : Page
     private List<ProfileListItemViewModel> GetSelectedProfileItems()
     {
         var items = GetProfileItems();
-        var selected = ProfilesGrid.SelectedItems.OfType<ProfileListItemViewModel>().ToHashSet();
+        var selected = ProfilesGrid.GetGridSelectedItems().ToHashSet();
         
         foreach (var item in items)
         {

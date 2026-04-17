@@ -35,7 +35,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private bool _disposed;
     private bool _initialLoadDone;
     private bool _suppressRefreshErrors;
-    private DateTimeOffset _lastSilentRefreshAtUtc = DateTimeOffset.MinValue;
     private bool _favoritePersistInflight;
     private bool _favoritePersistPending;
     private bool _favoriteTarget = true;
@@ -47,8 +46,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private int _lastSortColumn = 4;
     private bool _lastSortAscending = true;
     private CancellationTokenSource? _searchDebounceCts;
-    private static readonly TimeSpan SilentLaunchRefreshCooldown = TimeSpan.FromSeconds(15);
-
     public MainViewModel(
         ProfilesStore store,
         IBrowserLaunchActions chrome,
@@ -316,10 +313,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 defaultAction: static (chrome, folder) => chrome.OpenProfileInChrome(folder));
         }
 
-        if (launched)
-        {
-            TryStartSilentLaunchRefresh();
-        }
     }
 
     private bool CanStartLaunch()
@@ -546,29 +539,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         await Task.CompletedTask.ConfigureAwait(false);
     }
 
-    private void TryStartSilentLaunchRefresh()
-    {
-        if (_disposed || _refreshController.IsRefreshing())
-        {
-            return;
-        }
-
-        var now = DateTimeOffset.UtcNow;
-        if (now - _lastSilentRefreshAtUtc < SilentLaunchRefreshCooldown)
-        {
-            return;
-        }
-
-        _lastSilentRefreshAtUtc = now;
-        _ = StartRefreshAsync(initial: true, suppressErrors: true);
-    }
-
     private void OnRefreshBusyChanged(bool busy)
     {
         PostToUi(() =>
         {
             IsBusy = busy;
-            StatusText = busy ? "Refreshing profiles..." : string.Empty;
+            StatusText = string.Empty;
         });
     }
 
