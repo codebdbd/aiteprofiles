@@ -43,7 +43,7 @@ public sealed class ProfileListItemViewModel : ViewModelBase
 
     public string Folder { get; }
     public string Path { get; }
-    public string SearchKey { get; }
+    public string SearchKey { get; private set; }
     public string ProfileImagePath { get; private set; }
 
     private string _name;
@@ -153,7 +153,8 @@ public sealed class ProfileListItemViewModel : ViewModelBase
         string tagsText,
         int passwords,
         int bookmarks,
-        double diskMb)
+        double diskMb,
+        string searchKey)
     {
         Name = name;
         Email = email;
@@ -164,6 +165,7 @@ public sealed class ProfileListItemViewModel : ViewModelBase
         Passwords = passwords;
         Bookmarks = bookmarks;
         DiskMb = diskMb;
+        SearchKey = searchKey ?? string.Empty;
         
         var newImagePath = ResolveProfileImagePath(Path);
         if (newImagePath != ProfileImagePath)

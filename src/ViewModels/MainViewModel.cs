@@ -576,10 +576,20 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         PostToUi(() =>
         {
-            ReloadFromStore();
-            ApplyFilterAndSort();
+            var reloadOutcome = ReloadFromStore();
+            if (reloadOutcome.RequiresFilterRefresh)
+            {
+                ApplyFilterAndSort();
+            }
             StatusText = string.Empty;
             _suppressRefreshErrors = false;
+
+            _logger.LogDebug(
+                "Refresh completed (initial={Initial}, filterRefresh={FilterRefresh}, structuralChanges={StructuralChanges}, statsOnlyChanges={StatsOnlyChanges})",
+                initial,
+                reloadOutcome.RequiresFilterRefresh,
+                reloadOutcome.StructuralChanges,
+                reloadOutcome.StatsOnlyChanges);
 
             if (initial && !_initialLoadDone)
             {
@@ -607,18 +617,34 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         });
     }
 
-    private void ReloadFromStore()
+    private ReloadOutcome ReloadFromStore()
     {
         var profiles = _store.SnapshotProfiles();
         var existingMap = _allProfiles.ToDictionary(static p => $"{p.Folder}|{p.Path}", static p => p);
         var newProfilesList = new List<ProfileListItemViewModel>(profiles.Count);
         var anyChanged = false;
+        var requiresFilterRefresh = false;
+        var statsOnlyChanges = false;
 
         foreach (var profile in profiles)
         {
             var key = $"{profile.Folder}|{profile.Path}";
             if (existingMap.TryGetValue(key, out var existing))
             {
+                var profileFieldsChanged =
+                    !string.Equals(existing.Name, profile.Name, StringComparison.Ordinal) ||
+                    !string.Equals(existing.Email, profile.Email, StringComparison.Ordinal) ||
+                    existing.LastTs != profile.LastTs ||
+                    existing.IsFavorite != profile.IsFavorite ||
+                    existing.IsFarm != profile.IsFarm ||
+                    !string.Equals(existing.TagsText, profile.TagsText, StringComparison.Ordinal) ||
+                    !string.Equals(existing.SearchKey, profile.SearchKey, StringComparison.Ordinal);
+
+                var statsFieldsChanged =
+                    existing.Passwords != profile.Passwords ||
+                    existing.Bookmarks != profile.Bookmarks ||
+                    existing.DiskMb != profile.DiskMb;
+
                 existing.UpdateFrom(
                     profile.Name,
                     profile.Email,
@@ -628,7 +654,18 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                     profile.TagsText,
                     profile.Passwords,
                     profile.Bookmarks,
-                    profile.DiskMb);
+                    profile.DiskMb,
+                    profile.SearchKey);
+
+                if (profileFieldsChanged)
+                {
+                    requiresFilterRefresh = true;
+                }
+                else if (statsFieldsChanged)
+                {
+                    statsOnlyChanges = true;
+                }
+
                 newProfilesList.Add(existing);
                 existingMap.Remove(key);
             }
@@ -648,14 +685,22 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                     profile.DiskMb,
                     profile.SearchKey));
                 anyChanged = true;
+                requiresFilterRefresh = true;
             }
         }
 
-        if (anyChanged || existingMap.Count > 0 || _allProfiles.Count != newProfilesList.Count)
+        var structuralChanges = anyChanged || existingMap.Count > 0 || _allProfiles.Count != newProfilesList.Count;
+        if (structuralChanges)
         {
             _allProfiles.Clear();
             _allProfiles.AddRange(newProfilesList);
+            requiresFilterRefresh = true;
         }
+
+        return new ReloadOutcome(
+            RequiresFilterRefresh: requiresFilterRefresh,
+            StructuralChanges: structuralChanges,
+            StatsOnlyChanges: statsOnlyChanges);
     }
 
     private void ReplaceFilteredCollection(IReadOnlyList<ProfileListItemViewModel> items)
@@ -1316,6 +1361,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _searchDebounceCts?.Dispose();
     }
 }
+
+internal readonly record struct ReloadOutcome(
+    bool RequiresFilterRefresh,
+    bool StructuralChanges,
+    bool StatsOnlyChanges);
 
 public enum ProfileCategoryTab
 {

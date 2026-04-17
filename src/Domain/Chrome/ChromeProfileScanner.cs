@@ -486,43 +486,7 @@ public sealed class ChromeProfileScanner : IProfileScanner
         foreach (var filename in new[] { "Preferences", "Secure Preferences" })
         {
             var path = Path.Combine(profilePath, filename);
-            var root = SafeLoadJson(path);
-            if (root is null)
-            {
-                continue;
-            }
-
-            var accountInfo = root["account_info"] as JsonArray;
-            if (accountInfo is not null)
-            {
-                foreach (var node in accountInfo)
-                {
-                    if (node is not JsonObject account)
-                    {
-                        continue;
-                    }
-
-                    var value = account["email"]?.ToString();
-                    if (string.IsNullOrWhiteSpace(value))
-                    {
-                        value = account["user_name"]?.ToString();
-                    }
-
-                    TryAddEmail(candidates, value);
-                }
-            }
-
-            var gaia = root["profile"]?["gaia_info"] as JsonObject;
-            if (gaia is not null)
-            {
-                TryAddEmail(candidates, gaia["email"]?.ToString());
-            }
-
-            var signin = root["signin"] as JsonObject;
-            if (signin is not null)
-            {
-                TryAddEmail(candidates, signin["allowed_username"]?.ToString());
-            }
+            ReadProfileEmailCandidates(path, candidates);
         }
 
         return candidates.FirstOrDefault() ?? string.Empty;
@@ -576,20 +540,16 @@ public sealed class ChromeProfileScanner : IProfileScanner
 
         try
         {
-            // Use FileStream with buffer for memory efficiency instead of ReadAllBytes
-            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            var data = new byte[fs.Length];
-            _ = fs.Read(data, 0, (int)fs.Length);
-            
+            var data = ReadSharedFileBytes(path);
             var utf8Reader = new Utf8JsonReader(data);
             var total = 0;
-            
+
             while (utf8Reader.Read())
             {
-                if (utf8Reader.TokenType == JsonTokenType.PropertyName && 
+                if (utf8Reader.TokenType == JsonTokenType.PropertyName &&
                     utf8Reader.ValueTextEquals("type"))
                 {
-                    if (utf8Reader.Read() && utf8Reader.TokenType == JsonTokenType.String && 
+                    if (utf8Reader.Read() && utf8Reader.TokenType == JsonTokenType.String &&
                         utf8Reader.ValueTextEquals("url"))
                     {
                         total++;
@@ -614,12 +574,268 @@ public sealed class ChromeProfileScanner : IProfileScanner
                 return null;
             }
 
-            return JsonNode.Parse(File.ReadAllText(path)) as JsonObject;
+            return JsonNode.Parse(ReadSharedFileBytes(path)) as JsonObject;
         }
         catch
         {
             return null;
         }
+    }
+
+    private static void ReadProfileEmailCandidates(string path, List<string> candidates)
+    {
+        if (!File.Exists(path))
+        {
+            return;
+        }
+
+        try
+        {
+            var data = ReadSharedFileBytes(path);
+            var reader = new Utf8JsonReader(data);
+
+            while (reader.Read())
+            {
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                {
+                    continue;
+                }
+
+                if (reader.ValueTextEquals("account_info"))
+                {
+                    if (!reader.Read())
+                    {
+                        return;
+                    }
+
+                    ReadAccountInfoEmails(ref reader, candidates);
+                    continue;
+                }
+
+                if (reader.ValueTextEquals("profile"))
+                {
+                    if (!reader.Read())
+                    {
+                        return;
+                    }
+
+                    ReadProfileSectionEmails(ref reader, candidates);
+                    continue;
+                }
+
+                if (reader.ValueTextEquals("signin"))
+                {
+                    if (!reader.Read())
+                    {
+                        return;
+                    }
+
+                    ReadSigninSectionEmails(ref reader, candidates);
+                    continue;
+                }
+
+                if (!reader.Read())
+                {
+                    return;
+                }
+
+                reader.Skip();
+            }
+        }
+        catch
+        {
+            // best effort parity with other profile metadata reads
+        }
+    }
+
+    private static void ReadAccountInfoEmails(ref Utf8JsonReader reader, List<string> candidates)
+    {
+        if (reader.TokenType != JsonTokenType.StartArray)
+        {
+            reader.Skip();
+            return;
+        }
+
+        while (reader.Read())
+        {
+            if (reader.TokenType == JsonTokenType.EndArray)
+            {
+                return;
+            }
+
+            if (reader.TokenType != JsonTokenType.StartObject)
+            {
+                reader.Skip();
+                continue;
+            }
+
+            string? email = null;
+            string? userName = null;
+
+            while (reader.Read())
+            {
+                if (reader.TokenType == JsonTokenType.EndObject)
+                {
+                    break;
+                }
+
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                {
+                    continue;
+                }
+
+                var isEmail = reader.ValueTextEquals("email");
+                var isUserName = reader.ValueTextEquals("user_name");
+
+                if (!reader.Read())
+                {
+                    return;
+                }
+
+                if (isEmail && reader.TokenType == JsonTokenType.String)
+                {
+                    email = reader.GetString();
+                }
+                else if (isUserName && reader.TokenType == JsonTokenType.String)
+                {
+                    userName = reader.GetString();
+                }
+                else
+                {
+                    reader.Skip();
+                }
+            }
+
+            TryAddEmail(candidates, email);
+            TryAddEmail(candidates, userName);
+        }
+    }
+
+    private static void ReadProfileSectionEmails(ref Utf8JsonReader reader, List<string> candidates)
+    {
+        if (reader.TokenType != JsonTokenType.StartObject)
+        {
+            reader.Skip();
+            return;
+        }
+
+        while (reader.Read())
+        {
+            if (reader.TokenType == JsonTokenType.EndObject)
+            {
+                return;
+            }
+
+            if (reader.TokenType != JsonTokenType.PropertyName)
+            {
+                continue;
+            }
+
+            var isGaiaInfo = reader.ValueTextEquals("gaia_info");
+            if (!reader.Read())
+            {
+                return;
+            }
+
+            if (!isGaiaInfo)
+            {
+                reader.Skip();
+                continue;
+            }
+
+            if (reader.TokenType != JsonTokenType.StartObject)
+            {
+                reader.Skip();
+                continue;
+            }
+
+            while (reader.Read())
+            {
+                if (reader.TokenType == JsonTokenType.EndObject)
+                {
+                    break;
+                }
+
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                {
+                    continue;
+                }
+
+                var isEmail = reader.ValueTextEquals("email");
+                if (!reader.Read())
+                {
+                    return;
+                }
+
+                if (isEmail && reader.TokenType == JsonTokenType.String)
+                {
+                    TryAddEmail(candidates, reader.GetString());
+                }
+                else
+                {
+                    reader.Skip();
+                }
+            }
+        }
+    }
+
+    private static void ReadSigninSectionEmails(ref Utf8JsonReader reader, List<string> candidates)
+    {
+        if (reader.TokenType != JsonTokenType.StartObject)
+        {
+            reader.Skip();
+            return;
+        }
+
+        while (reader.Read())
+        {
+            if (reader.TokenType == JsonTokenType.EndObject)
+            {
+                return;
+            }
+
+            if (reader.TokenType != JsonTokenType.PropertyName)
+            {
+                continue;
+            }
+
+            var isAllowedUsername = reader.ValueTextEquals("allowed_username");
+            if (!reader.Read())
+            {
+                return;
+            }
+
+            if (isAllowedUsername && reader.TokenType == JsonTokenType.String)
+            {
+                TryAddEmail(candidates, reader.GetString());
+            }
+            else
+            {
+                reader.Skip();
+            }
+        }
+    }
+
+    private static byte[] ReadSharedFileBytes(string path)
+    {
+        using var stream = new FileStream(
+            path,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete,
+            bufferSize: 4096,
+            FileOptions.SequentialScan);
+
+        if (stream.Length <= 0)
+        {
+            return [];
+        }
+
+        using var buffer = stream.Length <= int.MaxValue
+            ? new MemoryStream((int)stream.Length)
+            : new MemoryStream();
+        stream.CopyTo(buffer);
+        return buffer.ToArray();
     }
 
     private static int CompareFolderSortKey(string leftFolder, string rightFolder)

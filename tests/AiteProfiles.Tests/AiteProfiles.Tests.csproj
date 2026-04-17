@@ -21,7 +21,7 @@
 
   <ItemGroup>
     <Reference Include="AiteProfiles">
-      <HintPath>..\..\src\bin\$(Configuration)\net8.0-windows10.0.19041.0\AiteProfiles.dll</HintPath>
+      <HintPath>..\..\src\bin\x64\$(Configuration)\net8.0-windows10.0.19041.0\win-x64\AiteProfiles.dll</HintPath>
       <Private>true</Private>
     </Reference>
   </ItemGroup>

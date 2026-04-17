@@ -2,6 +2,7 @@ using AiteProfiles.Domain.Profiles;
 using AiteProfiles.Application.Workers;
 using Microsoft.Extensions.Logging;
 using System;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -55,12 +56,14 @@ public sealed class RefreshController : IDisposable
 
             _refreshTask = Task.Run(() =>
             {
+                var refreshStopwatch = Stopwatch.StartNew();
                 try
                 {
                     bool RunPass(bool stats)
                     {
                         if (token.IsCancellationRequested) return false;
 
+                        var passStopwatch = Stopwatch.StartNew();
                         var success = true;
                         var worker = new RefreshWorker(_store, _logger, includeStats: stats);
                         _refreshWorker = worker;
@@ -72,13 +75,24 @@ public sealed class RefreshController : IDisposable
                         };
 
                         worker.Run(token);
+                        passStopwatch.Stop();
 
                         if (success && !token.IsCancellationRequested)
                         {
+                            _logger.LogInformation(
+                                "Profile refresh pass completed (includeStats={IncludeStats}, initial={Initial}, elapsedMs={ElapsedMs})",
+                                stats,
+                                initial,
+                                passStopwatch.ElapsedMilliseconds);
                             EmitSignal(() => Refreshed?.Invoke(initial));
                             return true;
                         }
 
+                        _logger.LogWarning(
+                            "Profile refresh pass failed (includeStats={IncludeStats}, initial={Initial}, elapsedMs={ElapsedMs})",
+                            stats,
+                            initial,
+                            passStopwatch.ElapsedMilliseconds);
                         return false;
                     }
 
@@ -101,6 +115,11 @@ public sealed class RefreshController : IDisposable
                 }
                 finally
                 {
+                    refreshStopwatch.Stop();
+                    _logger.LogInformation(
+                        "Profile refresh pipeline finished (initial={Initial}, elapsedMs={ElapsedMs})",
+                        initial,
+                        refreshStopwatch.ElapsedMilliseconds);
                     Cleanup(emitBusyChanged: !initial);
                 }
             }, token);

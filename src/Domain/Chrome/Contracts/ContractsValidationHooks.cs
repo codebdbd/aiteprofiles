@@ -19,9 +19,9 @@ public static class ContractsValidationHooks
             ?? throw new InvalidOperationException("IProfileScanner.ScanProfiles method is missing.");
 
         var parameters = method.GetParameters();
-        if (parameters.Length != 2)
+        if (parameters.Length != 3)
         {
-            throw new InvalidOperationException("IProfileScanner.ScanProfiles must have 2 parameters.");
+            throw new InvalidOperationException("IProfileScanner.ScanProfiles must have 3 parameters.");
         }
 
         if (!parameters[0].HasDefaultValue || parameters[0].DefaultValue is not null)
@@ -32,6 +32,11 @@ public static class ContractsValidationHooks
         if (!parameters[1].HasDefaultValue || parameters[1].DefaultValue is not true)
         {
             throw new InvalidOperationException("IProfileScanner.ScanProfiles includeStats must default to true.");
+        }
+
+        if (!parameters[2].HasDefaultValue)
+        {
+            throw new InvalidOperationException("IProfileScanner.ScanProfiles cancellationToken must have a default value.");
         }
     }
 

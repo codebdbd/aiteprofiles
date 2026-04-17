@@ -121,14 +121,103 @@ public sealed class ParityFixRegressionTests
         }
     }
 
+    [Fact]
+    public void ChromeProfileScanner_EmailParsing_ReadsSupportedPreferenceSections()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"aiteprofiles-email-paths-{Guid.NewGuid():N}");
+        var localAppData = Path.Combine(tempRoot, "LocalAppData");
+        var chromeUserData = Path.Combine(localAppData, "Google", "Chrome", "User Data");
+        var defaultDir = Path.Combine(chromeUserData, "Default");
+        var profile1Dir = Path.Combine(chromeUserData, "Profile 1");
+        var profile2Dir = Path.Combine(chromeUserData, "Profile 2");
+        Directory.CreateDirectory(defaultDir);
+        Directory.CreateDirectory(profile1Dir);
+        Directory.CreateDirectory(profile2Dir);
+
+        var originalLocalAppData = Environment.GetEnvironmentVariable("LOCALAPPDATA");
+        try
+        {
+            Environment.SetEnvironmentVariable("LOCALAPPDATA", localAppData);
+
+            var localState = new
+            {
+                profile = new
+                {
+                    info_cache = new Dictionary<string, object?>
+                    {
+                        ["Default"] = new Dictionary<string, object?> { ["name"] = "Default" },
+                        ["Profile 1"] = new Dictionary<string, object?> { ["name"] = "Profile 1" },
+                        ["Profile 2"] = new Dictionary<string, object?> { ["name"] = "Profile 2" },
+                    },
+                },
+            };
+            File.WriteAllText(Path.Combine(chromeUserData, "Local State"), JsonSerializer.Serialize(localState));
+
+            File.WriteAllText(
+                Path.Combine(defaultDir, "Preferences"),
+                JsonSerializer.Serialize(new
+                {
+                    account_info = new[]
+                    {
+                        new Dictionary<string, object?> { ["user_name"] = "default@example.com" },
+                    },
+                }));
+
+            File.WriteAllText(
+                Path.Combine(profile1Dir, "Preferences"),
+                JsonSerializer.Serialize(new
+                {
+                    profile = new
+                    {
+                        gaia_info = new Dictionary<string, object?>
+                        {
+                            ["email"] = "profile1@example.com",
+                        },
+                    },
+                }));
+
+            File.WriteAllText(
+                Path.Combine(profile2Dir, "Secure Preferences"),
+                JsonSerializer.Serialize(new
+                {
+                    signin = new Dictionary<string, object?>
+                    {
+                        ["allowed_username"] = "profile2@example.com",
+                    },
+                }));
+
+            var scanner = new ChromeProfileScanner();
+            var rows = scanner.ScanProfiles(includeStats: false);
+
+            Assert.Equal(3, rows.Count);
+            Assert.Equal("default@example.com", rows.Single(row => row.Folder == "Default").Email);
+            Assert.Equal("profile1@example.com", rows.Single(row => row.Folder == "Profile 1").Email);
+            Assert.Equal("profile2@example.com", rows.Single(row => row.Folder == "Profile 2").Email);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("LOCALAPPDATA", originalLocalAppData);
+            try
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+            catch
+            {
+                // best effort
+            }
+        }
+    }
+
     private sealed class EmptyScanner : AiteProfiles.Domain.Chrome.Contracts.IProfileScanner
     {
         public IReadOnlyList<ProfileScanRow> ScanProfiles(
             IReadOnlyDictionary<string, CacheProfileEntry>? cache = null,
-            bool includeStats = true)
+            bool includeStats = true,
+            CancellationToken cancellationToken = default)
         {
             _ = cache;
             _ = includeStats;
+            _ = cancellationToken;
             return [];
         }
     }
