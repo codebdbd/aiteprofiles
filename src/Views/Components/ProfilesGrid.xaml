@@ -11,13 +11,14 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="UseSystemFocusVisuals" Value="False" />
-            <Setter Property="MinHeight" Value="72" />
+            <Setter Property="MinHeight" Value="68" />
         </Style>
     </UserControl.Resources>
 
     <Border x:Name="ProfilesTableHost"
-            Style="{StaticResource SurfacePanelStyle}"
-            Background="{StaticResource PanelBackdropBaseBrush}">
+            Background="{StaticResource PanelBackdropBaseBrush}"
+            BorderThickness="0"
+            CornerRadius="12">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -25,15 +26,14 @@
             </Grid.RowDefinitions>
 
             <Grid Grid.Row="0"
-                  Padding="12,8,12,8"
+                  Padding="10,8,10,6"
                   ColumnSpacing="0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="40" />
-                    <ColumnDefinition Width="72" />
-                    <ColumnDefinition Width="2.2*" />
+                    <ColumnDefinition Width="64" />
+                    <ColumnDefinition Width="2.3*" />
                     <ColumnDefinition Width="1.1*" />
-                    <ColumnDefinition Width="1.4*" />
-                    <ColumnDefinition Width="168" />
+                    <ColumnDefinition Width="1.7*" />
                 </Grid.ColumnDefinitions>
 
                 <CheckBox Grid.Column="0"
@@ -46,30 +46,24 @@
                           VerticalAlignment="Center" />
 
                 <Button Grid.Column="2"
-                        Content="Profiles"
+                        Content="Profile"
                         Click="HandleProfileHeaderClicked"
                         Style="{StaticResource TabStripButtonStyle}"
                         HorizontalAlignment="Left"
-                        Padding="8,4" />
+                        Padding="6,2" />
 
                 <Button Grid.Column="3"
                         Content="Time"
                         Click="HandleTimeHeaderClicked"
                         Style="{StaticResource TabStripButtonStyle}"
                         HorizontalAlignment="Left"
-                        Padding="8,4" />
+                        Padding="6,2" />
 
                 <TextBlock Grid.Column="4"
-                           Text="Tags"
+                           Text="Tags and Info"
                            Style="{StaticResource TabLabelMutedTextStyle}"
                            VerticalAlignment="Center"
-                           Margin="8,0,0,0" />
-
-                <TextBlock Grid.Column="5"
-                           Text="Actions"
-                           Style="{StaticResource TabLabelMutedTextStyle}"
-                           VerticalAlignment="Center"
-                           Margin="8,0,0,0" />
+                           Margin="6,0,0,0" />
             </Grid>
 
             <ListView Grid.Row="1"
@@ -102,21 +96,65 @@
                 </ListView.ContextFlyout>
                 <ListView.ItemTemplate>
                     <DataTemplate>
-                        <Grid MinHeight="72" Padding="12,4,12,4" Background="Transparent">
+                        <Grid MinHeight="68" Padding="10,6,10,6" Background="Transparent">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="40" />
-                                <ColumnDefinition Width="72" />
-                                <ColumnDefinition Width="2.2*" />
+                                <ColumnDefinition Width="64" />
+                                <ColumnDefinition Width="2.3*" />
                                 <ColumnDefinition Width="1.1*" />
-                                <ColumnDefinition Width="1.4*" />
-                                <ColumnDefinition Width="168" />
+                                <ColumnDefinition Width="1.7*" />
                             </Grid.ColumnDefinitions>
                             <CheckBox Grid.Column="0" Click="HandleProfileCheckBoxClicked" Tag="{Binding}" IsChecked="{Binding IsSelected, Mode=TwoWay}" Style="{StaticResource DataGridSelectionCheckBoxStyle}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            <Border Grid.Column="1" Style="{StaticResource ProfileThumbnailFrameStyle}" Margin="8,4,8,4"><Border.Background><ImageBrush Stretch="UniformToFill"><ImageBrush.ImageSource><BitmapImage UriSource="{Binding ProfileImageUri}" DecodePixelWidth="64" DecodePixelHeight="64" DecodePixelType="Physical" /></ImageBrush.ImageSource></ImageBrush></Border.Background></Border>
-                            <Border Grid.Column="2" Padding="8,0" Background="Transparent"><StackPanel Spacing="2" VerticalAlignment="Center"><TextBlock Text="{Binding EmailLocal}" Style="{StaticResource ProfilePrimaryTextStyle}" FontSize="15" /><StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"><StackPanel Orientation="Horizontal" Spacing="4" Visibility="{Binding PasswordsVisibility}"><FontIcon Glyph="&#xE72E;" Style="{StaticResource ProfileMetaIconStyle}" FontSize="12" /><TextBlock Text="{Binding PasswordsDisplay}" Style="{StaticResource ProfileMetaTextStyle}" FontSize="12" /></StackPanel><StackPanel Orientation="Horizontal" Spacing="4" Visibility="{Binding BookmarksVisibility}"><FontIcon Glyph="&#xE734;" Style="{StaticResource ProfileMetaIconStyle}" FontSize="12" /><TextBlock Text="{Binding BookmarksDisplay}" Style="{StaticResource ProfileMetaTextStyle}" FontSize="12" /></StackPanel><StackPanel Orientation="Horizontal" Spacing="4" Visibility="{Binding DiskVisibility}"><FontIcon Glyph="&#xE7F1;" Style="{StaticResource ProfileMetaIconStyle}" FontSize="12" /><TextBlock Text="{Binding DiskDisplay}" Style="{StaticResource ProfileMetaTextStyle}" FontSize="12" /></StackPanel></StackPanel></StackPanel></Border>
-                            <Border Grid.Column="3" Padding="8,0" Background="Transparent"><StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"><TextBlock Text="{Binding LastLaunchTime}" Style="{StaticResource TabLabelTextStyle}" FontSize="14" /><TextBlock Text="{Binding LastLaunchDate}" Style="{StaticResource ProfileSecondaryTextStyle}" FontSize="12" /></StackPanel></Border>
-                            <Border Grid.Column="4" Padding="8,0" Background="Transparent"><TextBlock Text="{Binding TagsDisplay}" Style="{StaticResource ProfileSecondaryTextStyle}" FontSize="13" TextWrapping="WrapWholeWords" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" /></Border>
-                            <Border Grid.Column="5" Padding="8,0" Background="Transparent"><StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"><Button Style="{StaticResource TableActionButtonStyle}" Background="{Binding FavoriteButtonBackground}" Click="HandleFavoriteCategoryClicked" Tag="{Binding}" Width="36" Height="36"><FontIcon Glyph="&#xE734;" Style="{StaticResource TableActionIconStyle}" FontSize="16" /></Button><Button Style="{StaticResource TableActionButtonStyle}" Background="{Binding FarmButtonBackground}" Click="HandleFarmCategoryClicked" Tag="{Binding}" Width="36" Height="36"><FontIcon Glyph="&#xE7C1;" Style="{StaticResource TableActionIconStyle}" FontSize="16" /></Button><Button Style="{StaticResource TableActionButtonStyle}" Click="HandleTagsClicked" Tag="{Binding}" Width="36" Height="36"><FontIcon Glyph="&#xE8EC;" Style="{StaticResource TableActionIconStyle}" FontSize="16" /></Button></StackPanel></Border>
+                            <Border Grid.Column="1" Width="48" Height="48" CornerRadius="10" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                <Border.Background>
+                                    <ImageBrush Stretch="UniformToFill">
+                                        <ImageBrush.ImageSource>
+                                            <BitmapImage UriSource="{Binding ProfileImageUri}" DecodePixelWidth="48" DecodePixelHeight="48" DecodePixelType="Physical" />
+                                        </ImageBrush.ImageSource>
+                                    </ImageBrush>
+                                </Border.Background>
+                            </Border>
+                            <StackPanel Grid.Column="2" Spacing="2" Margin="8,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Email}"
+                                           Style="{StaticResource ProfilePrimaryTextStyle}"
+                                           FontSize="14"
+                                           MaxLines="1"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Name}"
+                                           Style="{StaticResource ProfileSecondaryTextStyle}"
+                                           FontSize="12"
+                                           MaxLines="1"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="3" Spacing="2" Margin="8,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding LastLaunchDate}"
+                                           Style="{StaticResource ProfileSecondaryTextStyle}"
+                                           FontSize="12" />
+                                <TextBlock Text="{Binding LastLaunchTime}"
+                                           Style="{StaticResource TabLabelTextStyle}"
+                                           FontSize="14" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="4" Spacing="2" Margin="8,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding TagsDisplay}"
+                                           Style="{StaticResource ProfileSecondaryTextStyle}"
+                                           FontSize="12"
+                                           MaxLines="1"
+                                           TextTrimming="CharacterEllipsis" />
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="4" Visibility="{Binding PasswordsVisibility}">
+                                        <FontIcon Glyph="&#xE72E;" Style="{StaticResource ProfileMetaIconStyle}" FontSize="12" />
+                                        <TextBlock Text="{Binding PasswordsDisplay}" Style="{StaticResource ProfileMetaTextStyle}" FontSize="12" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4" Visibility="{Binding BookmarksVisibility}">
+                                        <FontIcon Glyph="&#xE734;" Style="{StaticResource ProfileMetaIconStyle}" FontSize="12" />
+                                        <TextBlock Text="{Binding BookmarksDisplay}" Style="{StaticResource ProfileMetaTextStyle}" FontSize="12" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4" Visibility="{Binding DiskVisibility}">
+                                        <FontIcon Glyph="&#xE7F1;" Style="{StaticResource ProfileMetaIconStyle}" FontSize="12" />
+                                        <TextBlock Text="{Binding DiskDisplay}" Style="{StaticResource ProfileMetaTextStyle}" FontSize="12" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </StackPanel>
                         </Grid>
                     </DataTemplate>
                 </ListView.ItemTemplate>

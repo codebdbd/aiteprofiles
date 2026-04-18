@@ -19,15 +19,15 @@
 
         <components:ProfilesTabsBar Grid.Row="0"
                                     x:Name="TabsBar"
-                                    Margin="24,12,24,0" />
+                                    Margin="12,8,12,0" />
 
         <components:ProfilesGrid Grid.Row="1"
                                  x:Name="ProfilesGrid"
-                                 Margin="24,8,24,0" />
+                                 Margin="12,4,12,0" />
 
         <components:QuickLinkBar Grid.Row="2"
                                  x:Name="QuickLinkBar"
-                                 Margin="24,12,24,24"
+                                 Margin="12,8,12,12"
                                  StartClicked="StartLaunchClicked" />
 
         <!-- Overlay drag region -->
