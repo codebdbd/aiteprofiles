@@ -4,6 +4,8 @@ using AiteProfiles.Runtime;
 using System;
 using System.Collections.Generic;
 using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -172,7 +174,7 @@ public sealed class LocalHttpServer(
             var response = context.Response;
 
             var remoteIp = request.RemoteEndPoint?.Address.ToString();
-            if (remoteIp is not ("127.0.0.1" or "::1"))
+            if (remoteIp is null || remoteIp is not ("127.0.0.1" or "::1"))
             {
                 WriteJson(response, request, (int)HttpStatusCode.Forbidden, ApiResult.Error("Forbidden"));
                 return;
@@ -357,7 +359,17 @@ public sealed class LocalHttpServer(
     private bool CheckToken(HttpListenerRequest request)
     {
         var header = request.Headers["X-Token"] ?? string.Empty;
-        return string.Equals(header, GetToken(), StringComparison.Ordinal);
+        var token = GetToken();
+        
+        var headerBytes = Encoding.UTF8.GetBytes(header);
+        var tokenBytes = Encoding.UTF8.GetBytes(token);
+        
+        if (headerBytes.Length != tokenBytes.Length)
+        {
+            return false;
+        }
+        
+        return CryptographicOperations.FixedTimeEquals(headerBytes, tokenBytes);
     }
 
     private static void WriteOptionsResponse(HttpListenerRequest request, HttpListenerResponse response)

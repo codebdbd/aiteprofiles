@@ -120,7 +120,10 @@ public sealed class GlobalHotkeyService : IDisposable
             _stopRequested = true;
             if (_listenerThreadId is uint threadId)
             {
-                PostThreadMessage(threadId, WmQuit, UIntPtr.Zero, IntPtr.Zero);
+                if (!PostThreadMessage(threadId, WmQuit, UIntPtr.Zero, IntPtr.Zero))
+                {
+                    _logger.LogDebug("PostThreadMessage failed, error={ErrorCode}", Marshal.GetLastWin32Error());
+                }
             }
 
             if (_listenerThread is not null && _listenerThread.IsAlive)

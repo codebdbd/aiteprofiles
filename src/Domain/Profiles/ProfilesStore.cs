@@ -164,29 +164,37 @@ public sealed class ProfilesStore
         var key = FavoriteKey(folder, path);
         var changed = false;
         HashSet<string>? favoritesSnapshot = null;
+        List<Profile>? profilesSnapshot = null;
 
         _lock.EnterWriteLock();
         try
         {
-            if (value && !_favorites.Contains(key))
+            var nextFavorites = new HashSet<string>(_favorites, StringComparer.Ordinal);
+            if (value && !nextFavorites.Contains(key))
             {
-                _favorites.Add(key);
+                nextFavorites.Add(key);
                 changed = true;
             }
-            else if (!value && _favorites.Contains(key))
+            else if (!value && nextFavorites.Contains(key))
             {
-                _favorites.Remove(key);
+                nextFavorites.Remove(key);
                 changed = true;
             }
 
             if (changed)
             {
-                _profiles = _profiles.Select(profile =>
+                favoritesSnapshot = nextFavorites;
+                profilesSnapshot = _profiles.Select(profile =>
                     string.Equals(profile.Folder, folder, StringComparison.Ordinal) &&
                     string.Equals(profile.Path, path, StringComparison.Ordinal)
                         ? profile with { IsFavorite = value }
                         : profile).ToList();
-                favoritesSnapshot = [.. _favorites];
+
+                if (!persist)
+                {
+                    _favorites = favoritesSnapshot;
+                    _profiles = profilesSnapshot;
+                }
             }
         }
         finally
@@ -194,9 +202,22 @@ public sealed class ProfilesStore
             _lock.ExitWriteLock();
         }
 
-        if (changed && persist && favoritesSnapshot is not null)
+        if (!changed || favoritesSnapshot is null || profilesSnapshot is null || !persist)
         {
-            SaveFavorites(favoritesSnapshot);
+            return;
+        }
+
+        SaveFavorites(favoritesSnapshot);
+
+        _lock.EnterWriteLock();
+        try
+        {
+            _favorites = favoritesSnapshot;
+            _profiles = profilesSnapshot;
+        }
+        finally
+        {
+            _lock.ExitWriteLock();
         }
     }
 
@@ -205,29 +226,37 @@ public sealed class ProfilesStore
         var key = FavoriteKey(folder, path);
         var changed = false;
         HashSet<string>? farmSnapshot = null;
+        List<Profile>? profilesSnapshot = null;
 
         _lock.EnterWriteLock();
         try
         {
-            if (value && !_farm.Contains(key))
+            var nextFarm = new HashSet<string>(_farm, StringComparer.Ordinal);
+            if (value && !nextFarm.Contains(key))
             {
-                _farm.Add(key);
+                nextFarm.Add(key);
                 changed = true;
             }
-            else if (!value && _farm.Contains(key))
+            else if (!value && nextFarm.Contains(key))
             {
-                _farm.Remove(key);
+                nextFarm.Remove(key);
                 changed = true;
             }
 
             if (changed)
             {
-                _profiles = _profiles.Select(profile =>
+                farmSnapshot = nextFarm;
+                profilesSnapshot = _profiles.Select(profile =>
                     string.Equals(profile.Folder, folder, StringComparison.Ordinal) &&
                     string.Equals(profile.Path, path, StringComparison.Ordinal)
                         ? profile with { IsFarm = value }
                         : profile).ToList();
-                farmSnapshot = [.. _farm];
+
+                if (!persist)
+                {
+                    _farm = farmSnapshot;
+                    _profiles = profilesSnapshot;
+                }
             }
         }
         finally
@@ -235,9 +264,22 @@ public sealed class ProfilesStore
             _lock.ExitWriteLock();
         }
 
-        if (changed && persist && farmSnapshot is not null)
+        if (!changed || farmSnapshot is null || profilesSnapshot is null || !persist)
         {
-            SaveFarm(farmSnapshot);
+            return;
+        }
+
+        SaveFarm(farmSnapshot);
+
+        _lock.EnterWriteLock();
+        try
+        {
+            _farm = farmSnapshot;
+            _profiles = profilesSnapshot;
+        }
+        finally
+        {
+            _lock.ExitWriteLock();
         }
     }
 
@@ -263,6 +305,7 @@ public sealed class ProfilesStore
         var normalized = NormalizeTags(tagsText);
         var changed = false;
         Dictionary<string, string>? tagsSnapshot = null;
+        List<Profile>? profilesSnapshot = null;
 
         _lock.EnterWriteLock();
         try
@@ -273,32 +316,52 @@ public sealed class ProfilesStore
                 return;
             }
 
+            var nextTags = new Dictionary<string, string>(_tags, StringComparer.Ordinal);
             if (string.IsNullOrWhiteSpace(normalized))
             {
-                _tags.Remove(key);
+                nextTags.Remove(key);
             }
             else
             {
-                _tags[key] = normalized;
+                nextTags[key] = normalized;
             }
 
-            _profiles = _profiles.Select(profile =>
+            tagsSnapshot = nextTags;
+            profilesSnapshot = _profiles.Select(profile =>
                 string.Equals(profile.Folder, folder, StringComparison.Ordinal) &&
                 string.Equals(profile.Path, path, StringComparison.Ordinal)
                     ? profile with { TagsText = normalized }
                     : profile).ToList();
 
             changed = true;
-            tagsSnapshot = new Dictionary<string, string>(_tags, StringComparer.Ordinal);
+
+            if (!persist)
+            {
+                _tags = tagsSnapshot;
+                _profiles = profilesSnapshot;
+            }
         }
         finally
         {
             _lock.ExitWriteLock();
         }
 
-        if (changed && persist && tagsSnapshot is not null)
+        if (!changed || tagsSnapshot is null || profilesSnapshot is null || !persist)
         {
-            SaveTags(tagsSnapshot);
+            return;
+        }
+
+        SaveTags(tagsSnapshot);
+
+        _lock.EnterWriteLock();
+        try
+        {
+            _tags = tagsSnapshot;
+            _profiles = profilesSnapshot;
+        }
+        finally
+        {
+            _lock.ExitWriteLock();
         }
     }
 
@@ -534,14 +597,7 @@ public sealed class ProfilesStore
             sorted = favorites.OrderBy(value => value, StringComparer.Ordinal).ToList();
         }
 
-        try
-        {
-            AtomicJsonWriter.Write(_favoritesFilePath, sorted);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to save favorites");
-        }
+        AtomicJsonWriter.Write(_favoritesFilePath, sorted);
     }
 
     private void SaveFarm(HashSet<string>? farm = null)
@@ -564,14 +620,7 @@ public sealed class ProfilesStore
             sorted = farm.OrderBy(value => value, StringComparer.Ordinal).ToList();
         }
 
-        try
-        {
-            AtomicJsonWriter.Write(_farmFilePath, sorted);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to save farm categories");
-        }
+        AtomicJsonWriter.Write(_farmFilePath, sorted);
     }
 
     private void SaveTags(Dictionary<string, string>? tags = null)
@@ -594,15 +643,8 @@ public sealed class ProfilesStore
             normalized = new Dictionary<string, string>(tags, StringComparer.Ordinal);
         }
 
-        try
-        {
-            AtomicJsonWriter.Write(_tagsFilePath, normalized.OrderBy(static pair => pair.Key, StringComparer.Ordinal)
-                .ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.Ordinal));
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to save tags");
-        }
+        AtomicJsonWriter.Write(_tagsFilePath, normalized.OrderBy(static pair => pair.Key, StringComparer.Ordinal)
+            .ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.Ordinal));
     }
 
     private ProfileCacheDocument LoadCache()
@@ -682,6 +724,7 @@ public sealed class ProfilesStore
             return;
         }
 
+        var startupProfileNames = LoadChromeStartupProfileNames();
         var rows = new List<ProfileScanRow>();
         foreach (var entry in cache.Profiles.Values)
         {
@@ -695,7 +738,9 @@ public sealed class ProfilesStore
             rows.Add(new ProfileScanRow
             {
                 Folder = folder,
-                Name = entry.Name ?? string.Empty,
+                Name = startupProfileNames.TryGetValue(folder, out var startupName) && !string.IsNullOrWhiteSpace(startupName)
+                    ? startupName
+                    : entry.Name ?? string.Empty,
                 Email = entry.Email ?? string.Empty,
                 LastTs = entry.LastTs,
                 Path = path,
@@ -711,6 +756,60 @@ public sealed class ProfilesStore
         {
             rows.Sort(static (left, right) => CompareProfileSortKey(left.Folder, right.Folder));
             ReplaceProfiles(rows);
+        }
+    }
+
+    private static Dictionary<string, string> LoadChromeStartupProfileNames()
+    {
+        try
+        {
+            var localAppData = Environment.GetEnvironmentVariable("LOCALAPPDATA") ?? string.Empty;
+            var localStatePath = Path.Combine(localAppData, "Google", "Chrome", "User Data", "Local State");
+            if (!File.Exists(localStatePath))
+            {
+                return new Dictionary<string, string>(StringComparer.Ordinal);
+            }
+
+            var root = JsonNode.Parse(File.ReadAllText(localStatePath)) as JsonObject;
+            var infoCache = root?["profile"]?["info_cache"] as JsonObject;
+            if (infoCache is null)
+            {
+                return new Dictionary<string, string>(StringComparer.Ordinal);
+            }
+
+            var output = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var item in infoCache)
+            {
+                if (item.Value is not JsonObject meta)
+                {
+                    continue;
+                }
+
+                var name = ToText(meta["gaia_name"]);
+                if (string.IsNullOrWhiteSpace(name))
+                {
+                    name = ToText(meta["gaia_given_name"]);
+                }
+                if (string.IsNullOrWhiteSpace(name))
+                {
+                    name = ToText(meta["name"]);
+                }
+                if (string.IsNullOrWhiteSpace(name))
+                {
+                    name = ToText(meta["user_name"]);
+                }
+
+                if (!string.IsNullOrWhiteSpace(name))
+                {
+                    output[item.Key] = name;
+                }
+            }
+
+            return output;
+        }
+        catch
+        {
+            return new Dictionary<string, string>(StringComparer.Ordinal);
         }
     }
 

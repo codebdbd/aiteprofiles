@@ -25,11 +25,7 @@ public sealed partial class CredentialTokenService(ILogger<CredentialTokenServic
 
             try
             {
-                NativeCredential credential;
-                unsafe
-                {
-                    credential = *(NativeCredential*)credentialPtr;
-                }
+                var credential = Marshal.PtrToStructure<NativeCredential>(credentialPtr);
 
                 if (credential.CredentialBlob == IntPtr.Zero || credential.CredentialBlobSize == 0)
                 {

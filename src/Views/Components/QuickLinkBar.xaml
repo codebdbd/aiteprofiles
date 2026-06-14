@@ -88,12 +88,14 @@
                             Spacing="6"
                             IsHitTestVisible="False">
                     <FontIcon Glyph="&#xE72E;" 
+                              x:Name="LockedStatusIcon"
                               FontSize="12" 
                               Foreground="{StaticResource AccentBrush}"
                               FontFamily="Segoe Fluent Icons"
                               Visibility="{Binding ElementName=TerminalRememberToggleButton, Path=IsChecked, Converter={StaticResource BooleanToVisibilityConverter}}"
                               ToolTipService.ToolTip="Link Locked" />
                     <FontIcon Glyph="&#xE8D7;" 
+                              x:Name="RotationStatusIcon"
                               FontSize="12" 
                               Foreground="{StaticResource AccentBrush}"
                               FontFamily="Segoe Fluent Icons"
@@ -139,6 +141,7 @@
 
             <!-- Actions Menu -->
             <Button Grid.Column="2"
+                    x:Name="ManageLinksButton"
                     Style="{StaticResource ToolbarIconButtonStyle}"
                     Width="36" Height="36"
                     Foreground="{StaticResource TextMutedBrush}"
@@ -148,18 +151,22 @@
                 </Button.Content>
                 <Button.Flyout>
                     <MenuFlyout>
-                        <MenuFlyoutItem Text="Add Link" Click="HandleAddClicked">
+                        <MenuFlyoutItem x:Name="AddLinkMenuItem" Text="Add Link" Click="HandleAddClicked">
                             <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE710;" FontFamily="Segoe Fluent Icons" /></MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
-                        <MenuFlyoutItem Text="Edit Selected" Click="HandleEditClicked">
+                        <MenuFlyoutItem x:Name="EditSelectedMenuItem" Text="Edit Selected" Click="HandleEditClicked">
                             <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE70F;" FontFamily="Segoe Fluent Icons" /></MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
                         <MenuFlyoutSeparator />
-                        <MenuFlyoutItem Text="Import" Click="HandleImportClicked">
+                        <MenuFlyoutItem x:Name="ImportMenuItem" Text="Import" Click="HandleImportClicked">
                             <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8B7;" FontFamily="Segoe Fluent Icons" /></MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
-                        <MenuFlyoutItem Text="Export" Click="HandleExportClicked">
+                        <MenuFlyoutItem x:Name="ExportMenuItem" Text="Export" Click="HandleExportClicked">
                             <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74E;" FontFamily="Segoe Fluent Icons" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem x:Name="SettingsMenuItem" Text="Settings" Click="HandleSettingsClicked">
+                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE713;" FontFamily="Segoe Fluent Icons" /></MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
                     </MenuFlyout>
                 </Button.Flyout>

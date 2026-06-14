@@ -6,6 +6,7 @@ using System;
 using System.Collections;
 using Windows.Foundation;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using AiteProfiles.Core.Localization;
 
 namespace AiteProfiles.Views.Components;
 
@@ -14,6 +15,7 @@ public sealed partial class QuickLinkBar : UserControl
     public QuickLinkBar()
     {
         this.InitializeComponent();
+        ApplyLocalization();
     }
 
     public object? SuggestionsSource
@@ -70,6 +72,7 @@ public sealed partial class QuickLinkBar : UserControl
     public event RoutedEventHandler? EditClicked;
     public event RoutedEventHandler? ImportClicked;
     public event RoutedEventHandler? ExportClicked;
+    public event RoutedEventHandler? SettingsClicked;
     public event RoutedEventHandler? RefreshClicked;
     public event RoutedEventHandler? StartClicked;
 
@@ -83,6 +86,7 @@ public sealed partial class QuickLinkBar : UserControl
     private void HandleEditClicked(object sender, RoutedEventArgs e) => EditClicked?.Invoke(sender, e);
     private void HandleImportClicked(object sender, RoutedEventArgs e) => ImportClicked?.Invoke(sender, e);
     private void HandleExportClicked(object sender, RoutedEventArgs e) => ExportClicked?.Invoke(sender, e);
+    private void HandleSettingsClicked(object sender, RoutedEventArgs e) => SettingsClicked?.Invoke(sender, e);
     private void HandleRefreshClicked(object sender, RoutedEventArgs e) => RefreshClicked?.Invoke(sender, e);
     private void HandleStartClick(object sender, RoutedEventArgs e) => StartClicked?.Invoke(sender, e);
 
@@ -114,5 +118,21 @@ public sealed partial class QuickLinkBar : UserControl
     {
         RotationToggleButton.Background = background;
         ToolTipService.SetToolTip(RotationToggleButton, new ToolTip { Content = tooltip });
+    }
+
+    private void ApplyLocalization()
+    {
+        TerminalInputBox.PlaceholderText = AppText.Get("QuickLink.Placeholder");
+        ToolTipService.SetToolTip(LockedStatusIcon, AppText.Get("QuickLink.Status.Locked"));
+        ToolTipService.SetToolTip(RotationStatusIcon, AppText.Get("QuickLink.Status.Rotation"));
+        ToolTipService.SetToolTip(TerminalRememberToggleButton, AppText.Get("QuickLink.Tooltip.Lock"));
+        ToolTipService.SetToolTip(RotationToggleButton, AppText.Get("QuickLink.Tooltip.Rotation"));
+        ToolTipService.SetToolTip(ManageLinksButton, AppText.Get("QuickLink.Tooltip.Manage"));
+        AddLinkMenuItem.Text = AppText.Get("QuickLink.Menu.Add");
+        EditSelectedMenuItem.Text = AppText.Get("QuickLink.Menu.Edit");
+        ImportMenuItem.Text = AppText.Get("QuickLink.Menu.Import");
+        ExportMenuItem.Text = AppText.Get("QuickLink.Menu.Export");
+        SettingsMenuItem.Text = AppText.Get("QuickLink.Menu.Settings");
+        SetStartButtonText(AppText.Get("QuickLink.Start"), AppText.Get("QuickLink.StartTooltip"));
     }
 }

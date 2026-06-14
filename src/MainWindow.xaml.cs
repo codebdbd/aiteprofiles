@@ -1,6 +1,7 @@
 using AiteProfiles.Runtime;
 using AiteProfiles.Core.Configuration;
 using AiteProfiles.Core.Design;
+using AiteProfiles.Core.Localization;
 using AiteProfiles.Core.Win32;
 using AiteProfiles.Views.Pages;
 using Microsoft.Extensions.Logging;
@@ -33,7 +34,7 @@ public sealed partial class MainWindow : Window
     private readonly TrayIconService _trayIconService;
     private readonly ILogger<MainWindow> _logger;
     private AppWindow? _appWindow;
-    private bool _closeToTray = true;
+    private bool _closeToTray;
     private bool _isShuttingDown;
     private bool _trayBindingsInitialized;
     private bool _trayPopupActive;
@@ -204,7 +205,6 @@ public sealed partial class MainWindow : Window
         // Force off-screen and hide immediately
         _ = SetWindowPos(hwnd, 0, -10000, -10000, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate | SwpHideWindow);
 
-        ConfigureTrayOnlyWindowStyles(hwnd);
         var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(hwnd);
         _appWindow = AppWindow.GetFromWindowId(windowId);
         if (_appWindow is not null)
@@ -290,7 +290,7 @@ public sealed partial class MainWindow : Window
             _logger.LogWarning("System tray is unavailable; running without tray integration. trayPath={TrayPath}", trayPath);
             NativeMessageBox.ShowWarning(
                 AppConfig.AppName,
-                $"System tray icon is unavailable.\n\nChecked icon paths:\n{trayPath}\n{AppConfig.ResolveResourcePath("tray.ico")}\n\nThe app will continue without tray integration.");
+                AppText.Format("MainWindow.TrayUnavailable", trayPath, AppConfig.ResolveResourcePath("tray.ico")));
         }
     }
 
@@ -330,14 +330,6 @@ public sealed partial class MainWindow : Window
         _ = sender;
         if (_isShuttingDown)
         {
-            return;
-        }
-
-        if (args.WindowActivationState == WindowActivationState.Deactivated &&
-            _closeToTray &&
-            _appWindow?.IsVisible == true)
-        {
-            HideWindow();
             return;
         }
 

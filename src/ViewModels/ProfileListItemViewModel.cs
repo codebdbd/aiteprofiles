@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Globalization;
 using System.IO;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
@@ -166,6 +167,8 @@ public sealed class ProfileListItemViewModel : ViewModelBase
         Bookmarks = bookmarks;
         DiskMb = diskMb;
         SearchKey = searchKey ?? string.Empty;
+        // Сбрасываем IsSelected при обновлении профиля
+        IsSelected = false;
         
         var newImagePath = ResolveProfileImagePath(Path);
         if (newImagePath != ProfileImagePath)
@@ -299,9 +302,9 @@ public sealed class ProfileListItemViewModel : ViewModelBase
 
     public string LastLaunchLine => FormatTimestamp(LastTs);
 
-    public string LastLaunchDate => FormatTimestampPart(LastTs, "dd.MM.yy");
+    public string LastLaunchDate => FormatTimestampPart(LastTs, CultureInfo.CurrentCulture.DateTimeFormat.ShortDatePattern);
 
-    public string LastLaunchTime => FormatTimestampPart(LastTs, "HH:mm:ss");
+    public string LastLaunchTime => FormatTimestampPart(LastTs, CultureInfo.CurrentCulture.DateTimeFormat.LongTimePattern);
 
     public string EmailLocal
     {
@@ -430,7 +433,7 @@ public sealed class ProfileListItemViewModel : ViewModelBase
         try
         {
             var normalized = NormalizeUnixTimestamp(ts);
-            return DateTimeOffset.FromUnixTimeSeconds(normalized).ToLocalTime().ToString("dd.MM.yy | HH:mm:ss");
+            return DateTimeOffset.FromUnixTimeSeconds(normalized).ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
         }
         catch
         {
@@ -448,7 +451,7 @@ public sealed class ProfileListItemViewModel : ViewModelBase
         try
         {
             var normalized = NormalizeUnixTimestamp(ts);
-            return DateTimeOffset.FromUnixTimeSeconds(normalized).ToLocalTime().ToString(format);
+            return DateTimeOffset.FromUnixTimeSeconds(normalized).ToLocalTime().ToString(format, CultureInfo.CurrentCulture);
         }
         catch
         {

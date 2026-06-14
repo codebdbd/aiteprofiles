@@ -11,6 +11,7 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="UseSystemFocusVisuals" Value="False" />
+            <Setter Property="IsHoldingEnabled" Value="False" />
             <Setter Property="MinHeight" Value="68" />
         </Style>
     </UserControl.Resources>
@@ -46,6 +47,7 @@
                           VerticalAlignment="Center" />
 
                 <Button Grid.Column="2"
+                        x:Name="ProfileHeaderButton"
                         Content="Profile"
                         Click="HandleProfileHeaderClicked"
                         Style="{StaticResource TabStripButtonStyle}"
@@ -53,6 +55,7 @@
                         Padding="6,2" />
 
                 <Button Grid.Column="3"
+                        x:Name="TimeHeaderButton"
                         Content="Time"
                         Click="HandleTimeHeaderClicked"
                         Style="{StaticResource TabStripButtonStyle}"
@@ -60,6 +63,7 @@
                         Padding="6,2" />
 
                 <TextBlock Grid.Column="4"
+                           x:Name="TagsInfoHeaderText"
                            Text="Tags and Info"
                            Style="{StaticResource TabLabelMutedTextStyle}"
                            VerticalAlignment="Center"
@@ -67,19 +71,24 @@
             </Grid>
 
             <ListView Grid.Row="1"
-                      x:Name="ProfilesListView"
-                      ItemsSource="{Binding FilteredProfiles}"
-                      SelectionMode="Single"
-                      SelectionChanged="HandleSelectionChanged"
-                      RightTapped="HandleRightTapped"
-                      DoubleTapped="HandleDoubleTapped"
-                      KeyDown="HandleKeyDown"
-                      ItemContainerStyle="{StaticResource ProfilesListItemStyle}">
+                  x:Name="ProfilesListView"
+                  ItemsSource="{Binding FilteredProfiles}"
+                  SelectionMode="Extended"
+                  SelectionChanged="HandleSelectionChanged"
+                  RightTapped="HandleRightTapped"
+                  DoubleTapped="HandleDoubleTapped"
+                  KeyDown="HandleKeyDown"
+                  Loaded="HandleProfilesListViewLoaded"
+                  ItemContainerStyle="{StaticResource ProfilesListItemStyle}"
+                  IsHoldingEnabled="False"
+                  IsSynchronizedWithCurrentItem="False">
                 <ListView.ContextFlyout>
-                    <MenuFlyout Opening="HandleContextFlyoutOpening">
+                    <MenuFlyout Opening="HandleContextFlyoutOpening"
+                                Closed="HandleContextFlyoutClosed">
                         <MenuFlyoutItem x:Name="MenuOpen" Text="Open" Click="HandleMenuOpenClicked"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8E5;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                         <MenuFlyoutItem x:Name="MenuOpenSelected" Text="Open Selected" Click="HandleMenuOpenSelectedClicked"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8E5;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                         <MenuFlyoutItem x:Name="MenuIncognito" Text="Open Incognito" Click="HandleMenuIncognitoClicked"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE72E;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                        <MenuFlyoutItem x:Name="MenuEditTags" Text="Edit tags..." Click="HandleMenuEditTagsClicked"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE70B;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                         <MenuFlyoutItem x:Name="MenuManageCategories" Text="Add to category..." Click="HandleMenuManageCategoriesClicked"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8FD;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                         <MenuFlyoutSeparator x:Name="SeparatorAfterOpen" />
                         <MenuFlyoutItem x:Name="MenuGemini" Text="Gemini" Click="HandleMenuGeminiClicked"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE774;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
@@ -96,51 +105,94 @@
                 </ListView.ContextFlyout>
                 <ListView.ItemTemplate>
                     <DataTemplate>
-                        <Grid MinHeight="68" Padding="10,6,10,6" Background="Transparent">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="40" />
-                                <ColumnDefinition Width="64" />
-                                <ColumnDefinition Width="2.3*" />
-                                <ColumnDefinition Width="1.1*" />
-                                <ColumnDefinition Width="1.7*" />
-                            </Grid.ColumnDefinitions>
-                            <CheckBox Grid.Column="0" Click="HandleProfileCheckBoxClicked" Tag="{Binding}" IsChecked="{Binding IsSelected, Mode=TwoWay}" Style="{StaticResource DataGridSelectionCheckBoxStyle}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            <Border Grid.Column="1" Width="48" Height="48" CornerRadius="10" HorizontalAlignment="Left" VerticalAlignment="Center">
-                                <Border.Background>
-                                    <ImageBrush Stretch="UniformToFill">
-                                        <ImageBrush.ImageSource>
-                                            <BitmapImage UriSource="{Binding ProfileImageUri}" DecodePixelWidth="48" DecodePixelHeight="48" DecodePixelType="Physical" />
-                                        </ImageBrush.ImageSource>
-                                    </ImageBrush>
-                                </Border.Background>
-                            </Border>
-                            <StackPanel Grid.Column="2" Spacing="2" Margin="8,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding Email}"
+                        <Grid MinHeight="68" Padding="10,4,10,4" Background="Transparent">
+                            <Grid VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="40" />
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="2.3*" />
+                                    <ColumnDefinition Width="1.1*" />
+                                    <ColumnDefinition Width="1.7*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <CheckBox Grid.Column="0"
+                                          Grid.RowSpan="2"
+                                          Click="HandleProfileCheckBoxClicked"
+                                          Tag="{Binding}"
+                                          IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                          Style="{StaticResource DataGridSelectionCheckBoxStyle}"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center" />
+
+                                <Rectangle Grid.Column="1"
+                                           Grid.RowSpan="2"
+                                           Width="48"
+                                           Height="48"
+                                           RadiusX="10"
+                                           RadiusY="10"
+                                           HorizontalAlignment="Left"
+                                           VerticalAlignment="Center">
+                                    <Rectangle.Fill>
+                                        <ImageBrush ImageSource="{Binding ProfileImageUri}"
+                                                    Stretch="Uniform"
+                                                    AlignmentX="Center"
+                                                    AlignmentY="Center" />
+                                    </Rectangle.Fill>
+                                </Rectangle>
+
+                                <TextBlock Grid.Column="2"
+                                           Grid.Row="0"
+                                           Margin="8,0,0,0"
+                                           Text="{Binding Name}"
                                            Style="{StaticResource ProfilePrimaryTextStyle}"
                                            FontSize="14"
+                                           VerticalAlignment="Bottom"
                                            MaxLines="1"
                                            TextTrimming="CharacterEllipsis" />
-                                <TextBlock Text="{Binding Name}"
+                                <TextBlock Grid.Column="2"
+                                           Grid.Row="1"
+                                           Margin="8,2,0,0"
+                                           Text="{Binding Email}"
                                            Style="{StaticResource ProfileSecondaryTextStyle}"
                                            FontSize="12"
+                                           VerticalAlignment="Top"
                                            MaxLines="1"
                                            TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="3" Spacing="2" Margin="8,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding LastLaunchDate}"
-                                           Style="{StaticResource ProfileSecondaryTextStyle}"
-                                           FontSize="12" />
-                                <TextBlock Text="{Binding LastLaunchTime}"
-                                           Style="{StaticResource TabLabelTextStyle}"
-                                           FontSize="14" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="4" Spacing="2" Margin="8,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding TagsDisplay}"
+
+                                <TextBlock Grid.Column="3"
+                                           Grid.Row="0"
+                                           Margin="8,0,0,0"
+                                           Text="{Binding LastLaunchDate}"
                                            Style="{StaticResource ProfileSecondaryTextStyle}"
                                            FontSize="12"
+                                           VerticalAlignment="Bottom" />
+                                <TextBlock Grid.Column="3"
+                                           Grid.Row="1"
+                                           Margin="8,2,0,0"
+                                           Text="{Binding LastLaunchTime}"
+                                           Style="{StaticResource ProfileSecondaryTextStyle}"
+                                           FontSize="12"
+                                           VerticalAlignment="Top" />
+
+                                <TextBlock Grid.Column="4"
+                                           Grid.Row="0"
+                                           Margin="8,0,0,0"
+                                           Text="{Binding TagsDisplay}"
+                                           Style="{StaticResource ProfileSecondaryTextStyle}"
+                                           FontSize="12"
+                                           VerticalAlignment="Bottom"
                                            MaxLines="1"
                                            TextTrimming="CharacterEllipsis" />
-                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <StackPanel Grid.Column="4"
+                                            Grid.Row="1"
+                                            Margin="8,2,0,0"
+                                            Orientation="Horizontal"
+                                            Spacing="8"
+                                            VerticalAlignment="Top">
                                     <StackPanel Orientation="Horizontal" Spacing="4" Visibility="{Binding PasswordsVisibility}">
                                         <FontIcon Glyph="&#xE72E;" Style="{StaticResource ProfileMetaIconStyle}" FontSize="12" />
                                         <TextBlock Text="{Binding PasswordsDisplay}" Style="{StaticResource ProfileMetaTextStyle}" FontSize="12" />
@@ -154,7 +206,7 @@
                                         <TextBlock Text="{Binding DiskDisplay}" Style="{StaticResource ProfileMetaTextStyle}" FontSize="12" />
                                     </StackPanel>
                                 </StackPanel>
-                            </StackPanel>
+                            </Grid>
                         </Grid>
                     </DataTemplate>
                 </ListView.ItemTemplate>

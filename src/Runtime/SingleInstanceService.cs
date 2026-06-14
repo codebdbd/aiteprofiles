@@ -21,6 +21,12 @@ public sealed class SingleInstanceService : IDisposable
     public SingleInstanceService(ILogger<SingleInstanceService> logger)
     {
         _logger = logger;
+        AppDomain.CurrentDomain.ProcessExit += OnProcessExit;
+    }
+
+    private void OnProcessExit(object? sender, EventArgs e)
+    {
+        Dispose();
     }
 
     public bool AcquireMutex(string mutexName)
@@ -202,6 +208,7 @@ public sealed class SingleInstanceService : IDisposable
         }
 
         _disposed = true;
+        AppDomain.CurrentDomain.ProcessExit -= OnProcessExit;
         try
         {
             _pipeCts?.Cancel();

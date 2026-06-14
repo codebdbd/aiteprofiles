@@ -183,7 +183,15 @@ public sealed class ChromeProfileScanner : IProfileScanner
                 continue;
             }
 
-            var name = meta["name"]?.ToString();
+            var name = meta["gaia_name"]?.ToString();
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                name = meta["gaia_given_name"]?.ToString();
+            }
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                name = meta["name"]?.ToString();
+            }
             if (string.IsNullOrWhiteSpace(name))
             {
                 name = meta["user_name"]?.ToString();
@@ -216,7 +224,11 @@ public sealed class ChromeProfileScanner : IProfileScanner
             var signature = BuildSignature(fullPath);
             var cacheHit = cached is not null &&
                 string.Equals(cached.Sig ?? string.Empty, signature, StringComparison.Ordinal);
-            var name = fallbackName;
+            var name = ReadProfileDisplayName(fullPath);
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                name = fallbackName;
+            }
 
             string email;
             int passwords;
@@ -492,6 +504,19 @@ public sealed class ChromeProfileScanner : IProfileScanner
         return candidates.FirstOrDefault() ?? string.Empty;
     }
 
+    private static string ReadProfileDisplayName(string profilePath)
+    {
+        var candidates = new List<string>();
+
+        foreach (var filename in new[] { "Preferences", "Secure Preferences" })
+        {
+            var path = Path.Combine(profilePath, filename);
+            ReadProfileDisplayNameCandidates(path, candidates);
+        }
+
+        return candidates.FirstOrDefault() ?? string.Empty;
+    }
+
     private static void TryAddEmail(List<string> target, string? email)
     {
         var normalized = (email ?? string.Empty).Trim();
@@ -501,6 +526,25 @@ public sealed class ChromeProfileScanner : IProfileScanner
         }
 
         if (!EmailRegex.IsMatch(normalized))
+        {
+            return;
+        }
+
+        if (!target.Contains(normalized, StringComparer.OrdinalIgnoreCase))
+        {
+            target.Add(normalized);
+        }
+    }
+
+    private static void TryAddDisplayName(List<string> target, string? name)
+    {
+        var normalized = (name ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            return;
+        }
+
+        if (EmailRegex.IsMatch(normalized))
         {
             return;
         }
@@ -648,6 +692,60 @@ public sealed class ChromeProfileScanner : IProfileScanner
         }
     }
 
+    private static void ReadProfileDisplayNameCandidates(string path, List<string> candidates)
+    {
+        if (!File.Exists(path))
+        {
+            return;
+        }
+
+        try
+        {
+            var data = ReadSharedFileBytes(path);
+            var reader = new Utf8JsonReader(data);
+
+            while (reader.Read())
+            {
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                {
+                    continue;
+                }
+
+                if (reader.ValueTextEquals("account_info"))
+                {
+                    if (!reader.Read())
+                    {
+                        return;
+                    }
+
+                    ReadAccountInfoDisplayNames(ref reader, candidates);
+                    continue;
+                }
+
+                if (reader.ValueTextEquals("profile"))
+                {
+                    if (!reader.Read())
+                    {
+                        return;
+                    }
+
+                    ReadProfileSectionDisplayNames(ref reader, candidates);
+                    continue;
+                }
+
+                if (!reader.Read())
+                {
+                    return;
+                }
+
+                reader.Skip();
+            }
+        }
+        catch
+        {
+        }
+    }
+
     private static void ReadAccountInfoEmails(ref Utf8JsonReader reader, List<string> candidates)
     {
         if (reader.TokenType != JsonTokenType.StartArray)
@@ -711,6 +809,70 @@ public sealed class ChromeProfileScanner : IProfileScanner
         }
     }
 
+    private static void ReadAccountInfoDisplayNames(ref Utf8JsonReader reader, List<string> candidates)
+    {
+        if (reader.TokenType != JsonTokenType.StartArray)
+        {
+            reader.Skip();
+            return;
+        }
+
+        while (reader.Read())
+        {
+            if (reader.TokenType == JsonTokenType.EndArray)
+            {
+                return;
+            }
+
+            if (reader.TokenType != JsonTokenType.StartObject)
+            {
+                reader.Skip();
+                continue;
+            }
+
+            string? fullName = null;
+            string? givenName = null;
+
+            while (reader.Read())
+            {
+                if (reader.TokenType == JsonTokenType.EndObject)
+                {
+                    break;
+                }
+
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                {
+                    continue;
+                }
+
+                var isFullName = reader.ValueTextEquals("full_name");
+                var isGivenName = reader.ValueTextEquals("given_name");
+                var isName = reader.ValueTextEquals("name");
+
+                if (!reader.Read())
+                {
+                    return;
+                }
+
+                if ((isFullName || isName) && reader.TokenType == JsonTokenType.String)
+                {
+                    fullName = reader.GetString();
+                }
+                else if (isGivenName && reader.TokenType == JsonTokenType.String)
+                {
+                    givenName = reader.GetString();
+                }
+                else
+                {
+                    reader.Skip();
+                }
+            }
+
+            TryAddDisplayName(candidates, fullName);
+            TryAddDisplayName(candidates, givenName);
+        }
+    }
+
     private static void ReadProfileSectionEmails(ref Utf8JsonReader reader, List<string> candidates)
     {
         if (reader.TokenType != JsonTokenType.StartObject)
@@ -770,6 +932,77 @@ public sealed class ChromeProfileScanner : IProfileScanner
                 if (isEmail && reader.TokenType == JsonTokenType.String)
                 {
                     TryAddEmail(candidates, reader.GetString());
+                }
+                else
+                {
+                    reader.Skip();
+                }
+            }
+        }
+    }
+
+    private static void ReadProfileSectionDisplayNames(ref Utf8JsonReader reader, List<string> candidates)
+    {
+        if (reader.TokenType != JsonTokenType.StartObject)
+        {
+            reader.Skip();
+            return;
+        }
+
+        while (reader.Read())
+        {
+            if (reader.TokenType == JsonTokenType.EndObject)
+            {
+                return;
+            }
+
+            if (reader.TokenType != JsonTokenType.PropertyName)
+            {
+                continue;
+            }
+
+            var isGaiaInfo = reader.ValueTextEquals("gaia_info");
+            if (!reader.Read())
+            {
+                return;
+            }
+
+            if (!isGaiaInfo)
+            {
+                reader.Skip();
+                continue;
+            }
+
+            if (reader.TokenType != JsonTokenType.StartObject)
+            {
+                reader.Skip();
+                continue;
+            }
+
+            while (reader.Read())
+            {
+                if (reader.TokenType == JsonTokenType.EndObject)
+                {
+                    break;
+                }
+
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                {
+                    continue;
+                }
+
+                var isName = reader.ValueTextEquals("name");
+                var isFullName = reader.ValueTextEquals("full_name");
+                var isGivenName = reader.ValueTextEquals("given_name");
+
+                if (!reader.Read())
+                {
+                    return;
+                }
+
+                if ((isName || isFullName || isGivenName) && reader.TokenType == JsonTokenType.String)
+                {
+                    TryAddDisplayName(candidates, reader.GetString());
                 }
                 else
                 {

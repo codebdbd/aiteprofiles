@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -15,6 +16,7 @@ public static class AppConfig
         public int HttpPort { get; set; } = 28282;
         public string GlobalShowHotkey { get; set; } = "Ctrl+Shift+4";
         public string GlobalShowHotkeyDisplay { get; set; } = "Ctrl+Shift+4";
+        public string UiLanguage { get; set; } = UiLanguageSystem;
         public string[] HttpAllowedOrigins { get; set; } =
         [
             "http://127.0.0.1",
@@ -33,6 +35,9 @@ public static class AppConfig
 
     private static volatile AppConfigurationData? _settings;
     private static volatile IReadOnlyCollection<string>? _allowedOriginsCache;
+    public const string UiLanguageSystem = "system";
+    public const string UiLanguageRussian = "ru-RU";
+    public const string UiLanguageUkrainian = "uk-UA";
 
     public static AppConfigurationData CurrentSettings
     {
@@ -56,6 +61,7 @@ public static class AppConfig
     }
 
     public static int HttpPort => CurrentSettings.HttpPort;
+    public static string UiLanguage => CurrentSettings.UiLanguage;
 
     public static IReadOnlyCollection<string> HttpAllowedOrigins
     {
@@ -130,6 +136,8 @@ public static class AppConfig
             settings.GlobalShowHotkey = "Ctrl+Shift+4";
             settings.GlobalShowHotkeyDisplay = "Ctrl+Shift+4";
         }
+
+        settings.UiLanguage = NormalizeUiLanguage(settings.UiLanguage);
     }
 
     private static readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
@@ -146,6 +154,39 @@ public static class AppConfig
         {
             // Best effort
         }
+    }
+
+    public static void SetUiLanguage(string uiLanguage)
+    {
+        CurrentSettings.UiLanguage = NormalizeUiLanguage(uiLanguage);
+        SaveSettings();
+    }
+
+    public static void ApplyUiLanguage()
+    {
+        var requested = NormalizeUiLanguage(CurrentSettings.UiLanguage);
+        var culture = string.Equals(requested, UiLanguageSystem, StringComparison.OrdinalIgnoreCase)
+            ? CultureInfo.InstalledUICulture
+            : CultureInfo.GetCultureInfo(requested);
+        CultureInfo.DefaultThreadCurrentCulture = culture;
+        CultureInfo.DefaultThreadCurrentUICulture = culture;
+        CultureInfo.CurrentCulture = culture;
+        CultureInfo.CurrentUICulture = culture;
+    }
+
+    public static string NormalizeUiLanguage(string? uiLanguage)
+    {
+        if (string.IsNullOrWhiteSpace(uiLanguage))
+        {
+            return UiLanguageSystem;
+        }
+
+        return uiLanguage.Trim() switch
+        {
+            UiLanguageRussian => UiLanguageRussian,
+            UiLanguageUkrainian => UiLanguageUkrainian,
+            _ => UiLanguageSystem,
+        };
     }
 
     private static string BuildAppDataDir()

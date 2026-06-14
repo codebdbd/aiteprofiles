@@ -1,4 +1,5 @@
 using AiteProfiles.ViewModels;
+using AiteProfiles.Core.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -14,11 +15,19 @@ public sealed partial class ProfilesGrid : UserControl
 {
     private CheckBox? _selectAllCheckBox;
     private bool _updatingSelectAllState;
+    private bool _updatingSelectionProgrammatically;
     private List<ProfileListItemViewModel> _cachedSelectedItems = [];
 
     public ProfilesGrid()
     {
         this.InitializeComponent();
+        ApplyLocalization();
+    }
+
+    private void HandleProfilesListViewLoaded(object sender, RoutedEventArgs e)
+    {
+        // Сбрасываем выбор при загрузке ListView
+        ProfilesListView.SelectedIndex = -1;
     }
 
     public event SelectionChangedEventHandler? SelectionChanged;
@@ -31,9 +40,11 @@ public sealed partial class ProfilesGrid : UserControl
     public event RoutedEventHandler? FarmCategoryClicked;
     public event RoutedEventHandler? TagsClicked;
     public event TypedEventHandler<MenuFlyout, object>? ContextMenuOpening;
+    public event TypedEventHandler<MenuFlyout, object>? ContextMenuClosed;
     public event RoutedEventHandler? MenuOpenClicked;
     public event RoutedEventHandler? MenuOpenSelectedClicked;
     public event RoutedEventHandler? MenuIncognitoClicked;
+    public event RoutedEventHandler? MenuEditTagsClicked;
     public event RoutedEventHandler? MenuManageCategoriesClicked;
     public event RoutedEventHandler? MenuGeminiClicked;
     public event RoutedEventHandler? MenuGmailClicked;
@@ -66,7 +77,10 @@ public sealed partial class ProfilesGrid : UserControl
 
     public void ClearSelectedItems()
     {
+        _updatingSelectionProgrammatically = true;
+        ProfilesListView.SelectedItems.Clear();
         ProfilesListView.SelectedItem = null;
+        _updatingSelectionProgrammatically = false;
         _cachedSelectedItems = [];
     }
 
@@ -93,6 +107,14 @@ public sealed partial class ProfilesGrid : UserControl
             {
                 item = rowItem;
                 return true;
+            }
+            
+            // Also check if current is the ListViewItem itself via other means
+            if (current is ListView listView)
+            {
+                // If we reach the ListView itself, try to find the item from its SelectedItem, but better to use PlacementTarget
+                item = listView.SelectedItem as ProfileListItemViewModel;
+                return item != null;
             }
 
             current = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(current);
@@ -130,14 +152,20 @@ public sealed partial class ProfilesGrid : UserControl
     public void ApplyContextMenuState(int selectedCount)
     {
         var hasSelection = selectedCount > 0;
+        var hasContextItem = ContextItem is not null;
         var isMulti = selectedCount > 1;
         var isSingle = selectedCount == 1;
-        var profileActionsVisible = hasSelection ? Visibility.Visible : Visibility.Collapsed;
+        var isContextOnly = !hasSelection && hasContextItem;
+        
+        // Показываем действия, если есть выбранные элементы ИЛИ контекстный элемент
+        var profileActionsVisible = (hasSelection || hasContextItem) ? Visibility.Visible : Visibility.Collapsed;
 
-        MenuOpen.Visibility = isSingle ? Visibility.Visible : Visibility.Collapsed;
+        // "Open" показываем, если выбран 1 элемент ИЛИ только контекстный элемент
+        MenuOpen.Visibility = (isSingle || isContextOnly) ? Visibility.Visible : Visibility.Collapsed;
         MenuOpenSelected.Visibility = isMulti ? Visibility.Visible : Visibility.Collapsed;
 
         MenuIncognito.Visibility = profileActionsVisible;
+        MenuEditTags.Visibility = (isSingle || isContextOnly) ? Visibility.Visible : Visibility.Collapsed;
         MenuGemini.Visibility = profileActionsVisible;
         MenuGmail.Visibility = profileActionsVisible;
         MenuDrive.Visibility = profileActionsVisible;
@@ -147,24 +175,44 @@ public sealed partial class ProfilesGrid : UserControl
         MenuOpenFolder.Visibility = profileActionsVisible;
         MenuManageCategories.Visibility = profileActionsVisible;
 
-        SeparatorAfterOpen.Visibility = hasSelection ? Visibility.Visible : Visibility.Collapsed;
-        SeparatorAfterGoogle.Visibility = hasSelection ? Visibility.Visible : Visibility.Collapsed;
+        SeparatorAfterOpen.Visibility = (hasSelection || hasContextItem) ? Visibility.Visible : Visibility.Collapsed;
+        SeparatorAfterGoogle.Visibility = (hasSelection || hasContextItem) ? Visibility.Visible : Visibility.Collapsed;
         SeparatorBeforeCreateProfile.Visibility = Visibility.Visible;
 
-        MenuIncognito.IsEnabled = hasSelection;
-        MenuGemini.IsEnabled = hasSelection;
-        MenuGmail.IsEnabled = hasSelection;
-        MenuDrive.IsEnabled = hasSelection;
-        MenuAccount.IsEnabled = hasSelection;
-        MenuCompose.IsEnabled = hasSelection;
-        MenuCopyEmail.IsEnabled = hasSelection;
-        MenuOpenFolder.IsEnabled = hasSelection;
-        MenuManageCategories.IsEnabled = hasSelection;
+        MenuIncognito.IsEnabled = hasSelection || hasContextItem;
+        MenuEditTags.IsEnabled = isSingle || isContextOnly;
+        MenuGemini.IsEnabled = hasSelection || hasContextItem;
+        MenuGmail.IsEnabled = hasSelection || hasContextItem;
+        MenuDrive.IsEnabled = hasSelection || hasContextItem;
+        MenuAccount.IsEnabled = hasSelection || hasContextItem;
+        MenuCompose.IsEnabled = hasSelection || hasContextItem;
+        MenuCopyEmail.IsEnabled = hasSelection || hasContextItem;
+        MenuOpenFolder.IsEnabled = hasSelection || hasContextItem;
+        MenuManageCategories.IsEnabled = hasSelection || hasContextItem;
     }
 
     public void SelectOnly(ProfileListItemViewModel item)
     {
+        _updatingSelectionProgrammatically = true;
+        ProfilesListView.SelectedItems.Clear();
+        ProfilesListView.SelectedItems.Add(item);
         ProfilesListView.SelectedItem = item;
+        _updatingSelectionProgrammatically = false;
+        UpdateCachedSelectedItems();
+    }
+
+    public void SetSelectedItems(IReadOnlyCollection<ProfileListItemViewModel> items)
+    {
+        _updatingSelectionProgrammatically = true;
+        ProfilesListView.SelectedItems.Clear();
+
+        foreach (var item in items)
+        {
+            ProfilesListView.SelectedItems.Add(item);
+        }
+
+        ProfilesListView.SelectedItem = items.Count == 1 ? items.First() : null;
+        _updatingSelectionProgrammatically = false;
         UpdateCachedSelectedItems();
     }
 
@@ -174,15 +222,18 @@ public sealed partial class ProfilesGrid : UserControl
 
     private void UpdateCachedSelectedItems()
     {
-        _cachedSelectedItems = ProfilesListView.SelectedItem is ProfileListItemViewModel item
-            ? [item]
-            : [];
+        _cachedSelectedItems = ProfilesListView.SelectedItems
+            .OfType<ProfileListItemViewModel>()
+            .ToList();
     }
 
     private void HandleSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         UpdateCachedSelectedItems();
-        SelectionChanged?.Invoke(sender, e);
+        if (!_updatingSelectionProgrammatically)
+        {
+            SelectionChanged?.Invoke(sender, e);
+        }
     }
 
     private void HandleRightTapped(object sender, RightTappedRoutedEventArgs e)
@@ -227,10 +278,20 @@ public sealed partial class ProfilesGrid : UserControl
     private void HandleFavoriteCategoryClicked(object sender, RoutedEventArgs e) => FavoriteCategoryClicked?.Invoke(sender, e);
     private void HandleFarmCategoryClicked(object sender, RoutedEventArgs e) => FarmCategoryClicked?.Invoke(sender, e);
     private void HandleTagsClicked(object sender, RoutedEventArgs e) => TagsClicked?.Invoke(sender, e);
-    private void HandleContextFlyoutOpening(object sender, object e) => ContextMenuOpening?.Invoke((MenuFlyout)sender, e);
+    private void HandleContextFlyoutOpening(object sender, object e)
+    {
+        ContextMenuOpening?.Invoke((MenuFlyout)sender, e);
+    }
+
+    private void HandleContextFlyoutClosed(object sender, object e)
+    {
+        ContextMenuClosed?.Invoke((MenuFlyout)sender, e);
+    }
+
     private void HandleMenuOpenClicked(object sender, RoutedEventArgs e) => MenuOpenClicked?.Invoke(sender, e);
     private void HandleMenuOpenSelectedClicked(object sender, RoutedEventArgs e) => MenuOpenSelectedClicked?.Invoke(sender, e);
     private void HandleMenuIncognitoClicked(object sender, RoutedEventArgs e) => MenuIncognitoClicked?.Invoke(sender, e);
+    private void HandleMenuEditTagsClicked(object sender, RoutedEventArgs e) => MenuEditTagsClicked?.Invoke(sender, e);
     private void HandleMenuManageCategoriesClicked(object sender, RoutedEventArgs e) => MenuManageCategoriesClicked?.Invoke(sender, e);
     private void HandleMenuGeminiClicked(object sender, RoutedEventArgs e) => MenuGeminiClicked?.Invoke(sender, e);
     private void HandleMenuGmailClicked(object sender, RoutedEventArgs e) => MenuGmailClicked?.Invoke(sender, e);
@@ -240,4 +301,22 @@ public sealed partial class ProfilesGrid : UserControl
     private void HandleMenuCopyEmailClicked(object sender, RoutedEventArgs e) => MenuCopyEmailClicked?.Invoke(sender, e);
     private void HandleMenuOpenFolderClicked(object sender, RoutedEventArgs e) => MenuOpenFolderClicked?.Invoke(sender, e);
     private void HandleMenuCreateProfileClicked(object sender, RoutedEventArgs e) => MenuCreateProfileClicked?.Invoke(sender, e);
+
+    private void ApplyLocalization()
+    {
+        ProfileHeaderButton.Content = AppText.Get("Grid.Profile");
+        TimeHeaderButton.Content = AppText.Get("Grid.Time");
+        TagsInfoHeaderText.Text = AppText.Get("Grid.TagsInfo");
+        MenuOpen.Text = AppText.Get("Grid.Menu.Open");
+        MenuOpenSelected.Text = AppText.Get("Grid.Menu.OpenSelected");
+        MenuIncognito.Text = AppText.Get("Grid.Menu.Incognito");
+        MenuEditTags.Text = AppText.Get("Grid.Menu.EditTags");
+        MenuManageCategories.Text = AppText.Get("Grid.Menu.ManageCategories");
+        MenuDrive.Text = AppText.Get("Grid.Menu.Drive");
+        MenuAccount.Text = AppText.Get("Grid.Menu.Account");
+        MenuCompose.Text = AppText.Get("Grid.Menu.Compose");
+        MenuCopyEmail.Text = AppText.Get("Grid.Menu.CopyEmail");
+        MenuOpenFolder.Text = AppText.Get("Grid.Menu.ProfileFolder");
+        MenuCreateProfile.Text = AppText.Get("Grid.Menu.CreateProfile");
+    }
 }

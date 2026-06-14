@@ -3,6 +3,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using AiteProfiles.Core.Localization;
 
 namespace AiteProfiles.Runtime;
 
@@ -130,11 +131,11 @@ public sealed class TrayIconService : IDisposable
                 return false;
             }
 
-            _ = AppendMenuW(_menuHandle, MfString, OpenMenuId, "Open");
-            _ = AppendMenuW(_menuHandle, MfString, HideMenuId, "Hide");
-            _ = AppendMenuW(_menuHandle, MfString, AboutMenuId, "About");
+            _ = AppendMenuW(_menuHandle, MfString, OpenMenuId, AppText.Get("Tray.Open"));
+            _ = AppendMenuW(_menuHandle, MfString, HideMenuId, AppText.Get("Tray.Hide"));
+            _ = AppendMenuW(_menuHandle, MfString, AboutMenuId, AppText.Get("Tray.About"));
             _ = AppendMenuW(_menuHandle, MfSeparator, 0, null);
-            _ = AppendMenuW(_menuHandle, MfString, QuitMenuId, "Close");
+            _ = AppendMenuW(_menuHandle, MfString, QuitMenuId, AppText.Get("Tray.Close"));
 
             var notifyData = CreateNotifyIconData(tooltip);
             var added = Shell_NotifyIconW(NimAdd, ref notifyData);

@@ -1,4 +1,5 @@
 using AiteProfiles.Models;
+using AiteProfiles.Core.Localization;
 using AiteProfiles.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -118,7 +119,7 @@ public sealed partial class TerminalViewModel : ObservableObject
         catch (Exception ex)
         {
             _logger.LogError(ex, "Smart Terminal launch failed.");
-            DialogRequested?.Invoke("Smart Terminal", ex.Message);
+            DialogRequested?.Invoke(AppText.Get("SmartTerminal.Title"), ex.Message);
         }
     }
 
@@ -347,8 +348,8 @@ public sealed partial class TerminalViewModel : ObservableObject
 
         snippet = new Snippet
         {
-            Name = urls.Count == 1 ? "direct" : "group",
-            Tags = ["direct"],
+            Name = urls.Count == 1 ? AppText.Get("Snippet.Direct") : AppText.Get("Snippet.Group"),
+            Tags = [],
             Urls = urls,
         };
         return true;

@@ -7,18 +7,17 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseRidGraph>true</UseRidGraph>
     <DefaultItemExcludes>$(DefaultItemExcludes);bin\**;obj\**;bin_alt\**;obj_alt\**;..\..\artifacts\**</DefaultItemExcludes>
+    <AiteProfilesBuildProject>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\src\AiteProfiles.csproj'))</AiteProfilesBuildProject>
   </PropertyGroup>
 
   <ItemGroup>
     <Reference Include="AiteProfiles">
-      <HintPath>..\..\src\bin\$(Configuration)\net8.0-windows10.0.19041.0\AiteProfiles.dll</HintPath>
+      <HintPath>..\..\src\bin\x64\$(Configuration)\net8.0-windows10.0.19041.0\win-x64\AiteProfiles.dll</HintPath>
       <Private>true</Private>
     </Reference>
   </ItemGroup>
 
-  <Target Name="BuildAiteProfilesForSmoke" BeforeTargets="ResolveReferences">
-    <MSBuild Projects="..\..\src\AiteProfiles.csproj"
-             Targets="Build"
-             Properties="Configuration=$(Configuration);AiteProfilesDisableWindowsAppSdkBootstrap=true" />
+  <Target Name="BuildAiteProfilesReference" BeforeTargets="ResolveReferences">
+    <Exec Command="dotnet build &quot;$(AiteProfilesBuildProject)&quot; -c $(Configuration) -p:Platform=x64 -p:RuntimeIdentifier=win-x64 -p:AiteProfilesDisableWindowsAppSdkBootstrap=true -nologo" />
   </Target>
 </Project>

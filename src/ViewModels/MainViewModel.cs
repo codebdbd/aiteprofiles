@@ -1,5 +1,6 @@
 using AiteProfiles.Application.Refresh;
 using AiteProfiles.Application.Workers;
+using AiteProfiles.Core.Localization;
 using AiteProfiles.Domain.Chrome.Contracts;
 using AiteProfiles.Models;
 using AiteProfiles.Domain.Profiles;
@@ -31,6 +32,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private readonly List<ProfileListItemViewModel> _allProfiles = [];
     private List<ProfileListItemViewModel> _selectedProfiles = [];
+    private ProfileListItemViewModel? _contextProfile;
 
     private bool _disposed;
     private bool _initialLoadDone;
@@ -63,8 +65,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
         _rotationEnabled = _rotationStateService.GetEnabled();
 
-        Title = "Chrome Profiles";
-        SearchPlaceholder = "Search by profile, name, or email...";
+        Title = AppText.Get("Main.Title");
+        SearchPlaceholder = AppText.Get("Main.SearchPlaceholder");
 
         FilteredProfiles = new ObservableCollection<ProfileListItemViewModel>();
         FilteredProfiles.CollectionChanged += HandleFilteredProfilesChanged;
@@ -134,13 +136,25 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    public bool CanShowOpenSingleActions => !IsBusy && _selectedProfiles.Count > 0;
+    public ProfileListItemViewModel? ContextProfile
+    {
+        get => _contextProfile;
+        set
+        {
+            if (SetProperty(ref _contextProfile, value))
+            {
+                NotifyCommandCanExecuteChanged();
+            }
+        }
+    }
+
+    public bool CanShowOpenSingleActions => !IsBusy && (_selectedProfiles.Count > 0 || ContextProfile is not null);
     public bool CanCopyEmail => !IsBusy && !string.IsNullOrWhiteSpace(GetCurrentProfile()?.Email);
     public bool CanOpenMultiActions => !IsBusy && _selectedProfiles.Count > 1;
-    public bool CanToggleFavorite => !IsBusy && _selectedProfiles.Count > 0;
+    public bool CanToggleFavorite => !IsBusy && (_selectedProfiles.Count > 0 || ContextProfile is not null);
     public string SelectedProfileFolder => GetCurrentProfile()?.Folder ?? string.Empty;
 
-    public string FavoriteMenuText => _favoriteTarget ? "Add to Favorites" : "Remove from Favorites";
+    public string FavoriteMenuText => _favoriteTarget ? AppText.Get("Main.Favorite.Add") : AppText.Get("Main.Favorite.Remove");
     public ProfileCategoryTab ActiveCategory
     {
         get => _activeCategory;
@@ -296,7 +310,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
             launched = ExecuteOpenWithQuickLink(
                 [nextProfile],
-                errorTitle: "Failed to Open Profile",
+                errorTitle: AppText.Get("Main.Error.OpenProfile"),
                 defaultAction: static (chrome, folder) => chrome.OpenProfileInChrome(folder));
             if (launched)
             {
@@ -308,8 +322,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         else
         {
             launched = ExecuteOpenWithQuickLink(
-                GetProfilesForAction(),
-                errorTitle: "Failed to Open Profile",
+                GetProfilesForAction(includeContextProfile: false),
+                errorTitle: AppText.Get("Main.Error.OpenProfile"),
                 defaultAction: static (chrome, folder) => chrome.OpenProfileInChrome(folder));
         }
 
@@ -322,7 +336,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return false;
         }
 
-        return RotationEnabled ? FilteredProfiles.Count > 0 : GetProfilesForAction().Count > 0;
+        return RotationEnabled ? FilteredProfiles.Count > 0 : GetProfilesForAction(includeContextProfile: false).Count > 0;
     }
 
     [RelayCommand(CanExecute = nameof(CanHideWindow))]
@@ -343,29 +357,29 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         _ = ExecuteOpenWithQuickLink(
             GetProfilesForAction(),
-            errorTitle: "Failed to Open Profile",
+            errorTitle: AppText.Get("Main.Error.OpenProfile"),
             defaultAction: static (chrome, folder) => chrome.OpenProfileInChrome(folder));
     }
 
     [RelayCommand(CanExecute = nameof(CanOpenSingle))]
     private void OpenSelectedProfileIncognito()
     {
-        ExecuteForSelectedProfiles("Failed to Open Profile", static (chrome, folder, _, _) => chrome.OpenProfileInIncognito(folder));
+        ExecuteForSelectedProfiles(AppText.Get("Main.Error.OpenProfile"), static (chrome, folder, _, _) => chrome.OpenProfileInIncognito(folder));
     }
 
     [RelayCommand(CanExecute = nameof(CanOpenSingle))]
     private void OpenSelectedProfiles()
     {
         _ = ExecuteOpenWithQuickLink(
-            GetProfilesForAction(),
-            errorTitle: "Failed to Open Profiles",
+            GetProfilesForAction(includeContextProfile: false),
+            errorTitle: AppText.Get("Main.Error.OpenProfiles"),
             defaultAction: static (chrome, folder) => chrome.OpenProfileInChrome(folder));
     }
 
     [RelayCommand(CanExecute = nameof(CanOpenSingle))]
     private void OpenSelectedFolder()
     {
-        ExecuteForSelectedProfiles("Failed to Open Folder", static (chrome, _, path, _) => chrome.OpenFolder(path));
+        ExecuteForSelectedProfiles(AppText.Get("Main.Error.OpenFolder"), static (chrome, _, path, _) => chrome.OpenFolder(path));
     }
 
     [RelayCommand(CanExecute = nameof(CanOpenSingle))]
@@ -379,7 +393,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         catch (Exception ex)
         {
             _logger.LogError(ex, "OpenProfilePicker failed");
-            DialogRequested?.Invoke("Chrome", ex.Message);
+            DialogRequested?.Invoke(AppText.Get("Main.Chrome"), ex.Message);
         }
     }
 
@@ -394,7 +408,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         if (string.IsNullOrWhiteSpace(current.Email))
         {
-            DialogRequested?.Invoke("Email", "This profile has no email address.");
+            DialogRequested?.Invoke(AppText.Get("Main.Email"), AppText.Get("Main.NoEmail"));
             return;
         }
 
@@ -406,31 +420,31 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [RelayCommand(CanExecute = nameof(CanOpenSingle))]
     private void OpenGemini()
     {
-        ExecuteForSelectedProfiles("Failed to Open Profile", static (chrome, folder, _, _) => chrome.OpenGemini(folder));
+        ExecuteForSelectedProfiles(AppText.Get("Main.Error.OpenProfile"), static (chrome, folder, _, _) => chrome.OpenGemini(folder));
     }
 
     [RelayCommand(CanExecute = nameof(CanOpenSingle))]
     private void OpenGmail()
     {
-        ExecuteForSelectedProfiles("Failed to Open Profile", static (chrome, folder, _, _) => chrome.OpenGmail(folder));
+        ExecuteForSelectedProfiles(AppText.Get("Main.Error.OpenProfile"), static (chrome, folder, _, _) => chrome.OpenGmail(folder));
     }
 
     [RelayCommand(CanExecute = nameof(CanOpenSingle))]
     private void OpenGoogleDrive()
     {
-        ExecuteForSelectedProfiles("Failed to Open Profile", static (chrome, folder, _, _) => chrome.OpenGoogleDrive(folder));
+        ExecuteForSelectedProfiles(AppText.Get("Main.Error.OpenProfile"), static (chrome, folder, _, _) => chrome.OpenGoogleDrive(folder));
     }
 
     [RelayCommand(CanExecute = nameof(CanOpenSingle))]
     private void OpenGoogleAccountSettings()
     {
-        ExecuteForSelectedProfiles("Failed to Open Profile", static (chrome, folder, _, _) => chrome.OpenGoogleAccountSettings(folder));
+        ExecuteForSelectedProfiles(AppText.Get("Main.Error.OpenProfile"), static (chrome, folder, _, _) => chrome.OpenGoogleAccountSettings(folder));
     }
 
     [RelayCommand(CanExecute = nameof(CanOpenSingle))]
     private void ComposeEmail()
     {
-        ExecuteForSelectedProfiles("Failed to Open Profile", static (chrome, folder, _, _) => chrome.OpenGmailCompose(folder));
+        ExecuteForSelectedProfiles(AppText.Get("Main.Error.OpenProfile"), static (chrome, folder, _, _) => chrome.OpenGmailCompose(folder));
     }
 
     [RelayCommand(CanExecute = nameof(CanToggleFavorite))]
@@ -463,7 +477,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         if (errors.Count > 0)
         {
-            DialogRequested?.Invoke("Favorites", string.Join(Environment.NewLine, errors));
+            DialogRequested?.Invoke(AppText.Get("Main.Favorites"), string.Join(Environment.NewLine, errors));
         }
     }
 
@@ -483,7 +497,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to update favorite for {Folder}", item.Folder);
-            DialogRequested?.Invoke("Favorites", $"{item.Folder}: {ex.Message}");
+            DialogRequested?.Invoke(AppText.Get("Main.Favorites"), $"{item.Folder}: {ex.Message}");
         }
     }
 
@@ -500,7 +514,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         FocusTableRequested?.Invoke();
     }
 
-    private bool CanOpenSingle() => !_disposed && !IsBusy && _selectedProfiles.Count > 0;
+    private bool CanOpenSingle() => !_disposed && !IsBusy && (_selectedProfiles.Count > 0 || ContextProfile is not null);
 
     private async Task StartRefreshAsync(bool initial, bool suppressErrors = false)
     {
@@ -545,6 +559,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             IsBusy = busy;
             StatusText = string.Empty;
+            if (!busy)
+            {
+                _suppressRefreshErrors = false;
+            }
         });
     }
 
@@ -558,7 +576,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 ApplyFilterAndSort();
             }
             StatusText = string.Empty;
-            _suppressRefreshErrors = false;
 
             _logger.LogDebug(
                 "Refresh completed (initial={Initial}, filterRefresh={FilterRefresh}, structuralChanges={StructuralChanges}, statsOnlyChanges={StatsOnlyChanges})",
@@ -589,12 +606,16 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 return;
             }
 
-            DialogRequested?.Invoke("Refresh Failed", message);
+            DialogRequested?.Invoke(AppText.Get("Main.RefreshFailed"), message);
         });
     }
 
     private ReloadOutcome ReloadFromStore()
     {
+        // Сбрасываем выбранные профили
+        _selectedProfiles.Clear();
+        ContextProfile = null;
+
         var profiles = _store.SnapshotProfiles();
         var existingMap = _allProfiles.ToDictionary(static p => $"{p.Folder}|{p.Path}", static p => p);
         var newProfilesList = new List<ProfileListItemViewModel>(profiles.Count);
@@ -633,6 +654,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                     profile.DiskMb,
                     profile.SearchKey);
 
+                // Сбрасываем IsSelected при обновлении профиля
+                existing.IsSelected = false;
+
                 if (profileFieldsChanged)
                 {
                     requiresFilterRefresh = true;
@@ -647,7 +671,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             }
             else
             {
-                newProfilesList.Add(new ProfileListItemViewModel(
+                var newItem = new ProfileListItemViewModel(
                     profile.Folder,
                     profile.Name,
                     profile.Email,
@@ -659,7 +683,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                     profile.Passwords,
                     profile.Bookmarks,
                     profile.DiskMb,
-                    profile.SearchKey));
+                    profile.SearchKey);
+                // Убеждаемся, что IsSelected = false
+                newItem.IsSelected = false;
+                newProfilesList.Add(newItem);
                 anyChanged = true;
                 requiresFilterRefresh = true;
             }
@@ -1039,7 +1066,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _rotationStateService.SetRotationOrder(visibleOrder);
     }
 
-    private List<ProfileListItemViewModel> GetProfilesForAction()
+    private List<ProfileListItemViewModel> GetProfilesForAction(bool includeContextProfile = true)
     {
         var flagged = FilteredProfiles
             .Where(static item => item.IsSelected)
@@ -1053,6 +1080,16 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         if (_selectedProfiles.Count > 0)
         {
             return [.. _selectedProfiles];
+        }
+
+        if (includeContextProfile && ContextProfile is not null)
+        {
+            return [ContextProfile];
+        }
+
+        if (!includeContextProfile)
+        {
+            return [];
         }
 
         var current = GetCurrentProfile();
@@ -1076,6 +1113,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private ProfileListItemViewModel? GetCurrentProfile()
     {
+        if (ContextProfile is not null)
+        {
+            return ContextProfile;
+        }
+
         if (_selectedProfiles.Count > 0)
         {
             return _selectedProfiles[0];
@@ -1139,6 +1181,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         PostToUi(() =>
         {
             _logger.LogError("Favorite persistence failed: {Message}", message);
+            DialogRequested?.Invoke(AppText.Get("Main.Favorites"), AppText.Format("Main.FavoritesSaveFailed", Environment.NewLine, message));
             HandleFavoritePersistFinished();
         });
     }
@@ -1236,7 +1279,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to update farm for {Folder}", item.Folder);
-            DialogRequested?.Invoke("Farm", $"{item.Folder}: {ex.Message}");
+            DialogRequested?.Invoke(AppText.Get("Main.Farm"), $"{item.Folder}: {ex.Message}");
         }
     }
 
@@ -1265,7 +1308,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             item.TagsText = previous;
             _logger.LogError(ex, "Failed to update tags for {Folder}", item.Folder);
-            DialogRequested?.Invoke("Tags", $"{item.Folder}: {ex.Message}");
+            DialogRequested?.Invoke(AppText.Get("Main.Tags"), $"{item.Folder}: {ex.Message}");
         }
     }
 

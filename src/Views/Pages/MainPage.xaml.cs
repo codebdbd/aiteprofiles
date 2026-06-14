@@ -1,5 +1,6 @@
 using AiteProfiles.Core.Configuration;
 using AiteProfiles.Core.Design;
+using AiteProfiles.Core.Localization;
 using AiteProfiles.Models;
 using AiteProfiles.ViewModels;
 using AiteProfiles.Views.Components;
@@ -56,6 +57,7 @@ public sealed partial class MainPage : Page
         QuickLinkBar.EditClicked += TerminalEditClicked;
         QuickLinkBar.ImportClicked += TerminalImportClicked;
         QuickLinkBar.ExportClicked += TerminalExportClicked;
+        QuickLinkBar.SettingsClicked += OpenSettingsClicked;
         QuickLinkBar.RefreshClicked += TerminalRefreshClicked;
 
         TabsBar.AllTabClick += AllTabClicked;
@@ -75,9 +77,11 @@ public sealed partial class MainPage : Page
         ProfilesGrid.FarmCategoryClicked += FarmCategoryClicked;
         ProfilesGrid.TagsClicked += TagsClicked;
         ProfilesGrid.ContextMenuOpening += ContextFlyoutOpening;
+        ProfilesGrid.ContextMenuClosed += ContextFlyoutClosed;
         ProfilesGrid.MenuOpenClicked += MenuOpenClicked;
         ProfilesGrid.MenuOpenSelectedClicked += MenuOpenSelectedClicked;
         ProfilesGrid.MenuIncognitoClicked += MenuIncognitoClicked;
+        ProfilesGrid.MenuEditTagsClicked += MenuEditTagsClicked;
         ProfilesGrid.MenuManageCategoriesClicked += MenuManageCategoriesClicked;
         ProfilesGrid.MenuGeminiClicked += MenuGeminiClicked;
         ProfilesGrid.MenuGmailClicked += MenuGmailClicked;
@@ -121,6 +125,7 @@ public sealed partial class MainPage : Page
         QuickLinkBar.EditClicked -= TerminalEditClicked;
         QuickLinkBar.ImportClicked -= TerminalImportClicked;
         QuickLinkBar.ExportClicked -= TerminalExportClicked;
+        QuickLinkBar.SettingsClicked -= OpenSettingsClicked;
         QuickLinkBar.RefreshClicked -= TerminalRefreshClicked;
         TabsBar.AllTabClick -= AllTabClicked;
         TabsBar.FavoritesTabClick -= FavoritesTabClicked;
@@ -138,9 +143,11 @@ public sealed partial class MainPage : Page
         ProfilesGrid.FarmCategoryClicked -= FarmCategoryClicked;
         ProfilesGrid.TagsClicked -= TagsClicked;
         ProfilesGrid.ContextMenuOpening -= ContextFlyoutOpening;
+        ProfilesGrid.ContextMenuClosed -= ContextFlyoutClosed;
         ProfilesGrid.MenuOpenClicked -= MenuOpenClicked;
         ProfilesGrid.MenuOpenSelectedClicked -= MenuOpenSelectedClicked;
         ProfilesGrid.MenuIncognitoClicked -= MenuIncognitoClicked;
+        ProfilesGrid.MenuEditTagsClicked -= MenuEditTagsClicked;
         ProfilesGrid.MenuManageCategoriesClicked -= MenuManageCategoriesClicked;
         ProfilesGrid.MenuGeminiClicked -= MenuGeminiClicked;
         ProfilesGrid.MenuGmailClicked -= MenuGmailClicked;
@@ -163,7 +170,7 @@ public sealed partial class MainPage : Page
         {
             Title = title,
             Content = message,
-            CloseButtonText = "OK",
+            CloseButtonText = AppText.Get("Common.Ok"),
             XamlRoot = this.XamlRoot,
         };
 
@@ -187,16 +194,12 @@ public sealed partial class MainPage : Page
 
     private void FocusProfilesTable()
     {
-        if (GetProfileItems().Count > 0 && ProfilesGrid.SelectedIndex < 0)
-        {
-            ProfilesGrid.SelectedIndex = 0;
-        }
-
         _ = ProfilesGrid.FocusGrid();
     }
 
     private void ProfilesSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        SyncFlagsFromGridSelection();
         var selection = GetSelectedProfileItems();
         ViewModel.UpdateSelection(selection);
         UpdateSelectAllProfilesCheckBoxState();
@@ -212,12 +215,7 @@ public sealed partial class MainPage : Page
         }
 
         item.IsSelected = cb.IsChecked ?? false;
-
-        if (ProfilesGrid.SelectedItem is null)
-        {
-            ProfilesGrid.SelectedItem = item;
-        }
-
+        SyncGridSelectionFromFlags();
         SyncProfileSelectionState();
     }
 
@@ -232,12 +230,7 @@ public sealed partial class MainPage : Page
             item.IsSelected = targetChecked;
         }
 
-        if (!targetChecked)
-        {
-            ProfilesGrid.ClearSelectedItems();
-            ProfilesGrid.SelectedItem = null;
-        }
-
+        SyncGridSelectionFromFlags();
         SyncProfileSelectionState();
     }
 
@@ -245,6 +238,7 @@ public sealed partial class MainPage : Page
     {
         _ = sender;
         _ = e;
+        SyncGridSelectionFromFlags();
         SyncProfileSelectionState();
     }
 
@@ -258,6 +252,8 @@ public sealed partial class MainPage : Page
         }
 
         ProfilesGrid.SetContextItem(profileItem);
+        ViewModel.ContextProfile = profileItem;
+        ProfilesGrid.ApplyContextMenuState(GetSelectedProfileItems().Count);
     }
 
     private void ProfilesDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
@@ -402,31 +398,16 @@ public sealed partial class MainPage : Page
     {
         _ = sender;
         _ = e;
-        ProfilesGrid.ApplyContextMenuState(GetContextSelectedProfileItems().Count);
+        ViewModel.ContextProfile = ProfilesGrid.ContextItem;
+        ProfilesGrid.ApplyContextMenuState(GetSelectedProfileItems().Count);
     }
 
-    private List<ProfileListItemViewModel> GetContextSelectedProfileItems()
+    private void ContextFlyoutClosed(MenuFlyout sender, object e)
     {
-        var flagged = GetSelectedProfileItems();
-        if (flagged.Count > 0)
-        {
-            return flagged;
-        }
-
-        var gridSelected = ProfilesGrid.GetGridSelectedItems();
-        if (gridSelected.Count > 0)
-        {
-            return gridSelected;
-        }
-
-        if (ProfilesGrid.ContextItem is ProfileListItemViewModel contextItem)
-        {
-            return [contextItem];
-        }
-
-        return ProfilesGrid.SelectedItem is ProfileListItemViewModel single
-            ? [single]
-            : [];
+        _ = sender;
+        _ = e;
+        ViewModel.ContextProfile = null;
+        ProfilesGrid.SetContextItem(null);
     }
 
     private void FavoriteClicked(object sender, RoutedEventArgs e)
@@ -493,16 +474,16 @@ public sealed partial class MainPage : Page
         var inputBox = new TextBox
         {
             Text = item.TagsText,
-            PlaceholderText = "tag1, tag2, tag3",
+            PlaceholderText = AppText.Get("Dialog.TagsPlaceholder"),
             AcceptsReturn = false,
         };
 
         var dialog = new ContentDialog
         {
-            Title = "Tags",
+            Title = AppText.Get("Main.Tags"),
             Content = inputBox,
-            PrimaryButtonText = "Save",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = AppText.Get("Common.Save"),
+            CloseButtonText = AppText.Get("Common.Cancel"),
             DefaultButton = ContentDialogButton.Primary,
             XamlRoot = this.XamlRoot,
         };
@@ -597,7 +578,7 @@ public sealed partial class MainPage : Page
             QuickLinkBar.InputText = string.Empty;
             TerminalViewModel.UpdateSuggestions(string.Empty);
             UpdateTerminalRememberAvailability();
-            await ShowDialogAsync("Quick Link", "Enter or select a valid quick link before locking.");
+            await ShowDialogAsync(AppText.Get("QuickLink.Title"), AppText.Get("QuickLink.InvalidBeforeLock"));
             return;
         }
 
@@ -654,7 +635,7 @@ public sealed partial class MainPage : Page
         }
         catch (Exception ex)
         {
-            await ShowDialogAsync("Import", ex.Message);
+            await ShowDialogAsync(AppText.Get("Import.Title"), ex.Message);
         }
     }
 
@@ -675,8 +656,8 @@ public sealed partial class MainPage : Page
                 SuggestedFileName = "snippets_export",
                 DefaultFileExtension = ".txt",
             };
-            picker.FileTypeChoices.Add("Text", [".txt"]);
-            picker.FileTypeChoices.Add("JSON", [".json"]);
+            picker.FileTypeChoices.Add(AppText.Get("Common.Text"), [".txt"]);
+            picker.FileTypeChoices.Add(AppText.Get("Common.Json"), [".json"]);
             InitializeWithWindow.Initialize(picker, GetMainWindowHwnd());
             var file = await picker.PickSaveFileAsync();
             if (file is null)
@@ -692,8 +673,15 @@ public sealed partial class MainPage : Page
         }
         catch (Exception ex)
         {
-            await ShowDialogAsync("Export", ex.Message);
+            await ShowDialogAsync(AppText.Get("Export.Title"), ex.Message);
         }
+    }
+
+    private async void OpenSettingsClicked(object sender, RoutedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+        await ShowSettingsDialogAsync();
     }
 
     private async void TerminalRefreshClicked(object sender, RoutedEventArgs e)
@@ -734,7 +722,7 @@ public sealed partial class MainPage : Page
 
         if (!TerminalViewModel.TryResolveCurrentSnippetForEdit(QuickLinkBar.InputText, out var snippet))
         {
-            await ShowDialogAsync("Quick Link", "Select or enter a quick link to edit.");
+            await ShowDialogAsync(AppText.Get("QuickLink.Title"), AppText.Get("QuickLink.EditRequired"));
             return;
         }
 
@@ -786,14 +774,14 @@ public sealed partial class MainPage : Page
 
         var favoritesCheckBox = new CheckBox
         {
-            Content = "Favorites",
+            Content = AppText.Get("Main.Favorites"),
             IsChecked = selectionState.Favorites,
             Margin = DesignMetrics.CategoryDialogPrimaryOptionMargin,
         };
 
         var farmCheckBox = new CheckBox
         {
-            Content = "Farm",
+            Content = AppText.Get("Main.Farm"),
             IsChecked = selectionState.Farm,
         };
 
@@ -803,10 +791,10 @@ public sealed partial class MainPage : Page
 
         var dialog = new ContentDialog
         {
-            Title = "Add to category",
+            Title = AppText.Get("Dialog.AddToCategory"),
             Content = content,
-            PrimaryButtonText = "Save",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = AppText.Get("Common.Save"),
+            CloseButtonText = AppText.Get("Common.Cancel"),
             DefaultButton = ContentDialogButton.Primary,
             XamlRoot = this.XamlRoot,
         };
@@ -822,10 +810,27 @@ public sealed partial class MainPage : Page
             farmCheckBox.IsChecked ?? false);
         UpdateSelectAllProfilesCheckBoxState();
     }
+
+    private async void MenuEditTagsClicked(object sender, RoutedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+
+        var item = ProfilesGrid.ContextItem
+            ?? ProfilesGrid.SelectedItem as ProfileListItemViewModel;
+        if (item is null)
+        {
+            return;
+        }
+
+        await OpenTagsDialogForItemAsync(item);
+    }
     private void MenuCreateProfileClicked(object sender, RoutedEventArgs e) => ExecuteCommand(ViewModel.OpenProfilePickerCommand, sender, e);
 
     private void StartLaunchClicked(object sender, RoutedEventArgs e)
     {
+        ViewModel.ContextProfile = null;
+        ProfilesGrid.SetContextItem(null);
         SyncProfileSelectionState();
         ExecuteCommand(ViewModel.StartLaunchCommand, sender, e);
     }
@@ -991,12 +996,73 @@ public sealed partial class MainPage : Page
         {
             Title = title,
             Content = message,
-            CloseButtonText = "OK",
+            CloseButtonText = AppText.Get("Common.Ok"),
             XamlRoot = this.XamlRoot,
         };
 
         _ = await dialog.ShowAsync();
         RestoreFocus(previouslyFocused);
+    }
+
+    private async Task ShowSettingsDialogAsync()
+    {
+        var previouslyFocused = FocusManager.GetFocusedElement(XamlRoot) as UIElement;
+        var options = BuildLanguageOptions();
+        var comboBox = new ComboBox
+        {
+            ItemsSource = options,
+            DisplayMemberPath = nameof(LanguageOption.Label),
+            SelectedValuePath = nameof(LanguageOption.Value),
+            SelectedValue = AppConfig.UiLanguage,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            MinWidth = 220,
+        };
+
+        var content = new StackPanel
+        {
+            Spacing = 12,
+        };
+        content.Children.Add(new TextBlock
+        {
+            Text = AppText.Get("Settings.Language"),
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+        });
+        content.Children.Add(comboBox);
+        content.Children.Add(new TextBlock
+        {
+            Text = AppText.Get("Settings.RestartNote"),
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.8,
+        });
+
+        var dialog = new ContentDialog
+        {
+            Title = AppText.Get("Settings.Title"),
+            Content = content,
+            PrimaryButtonText = AppText.Get("Common.Save"),
+            CloseButtonText = AppText.Get("Common.Cancel"),
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = this.XamlRoot,
+        };
+
+        var result = await dialog.ShowAsync();
+        RestoreFocus(previouslyFocused);
+        if (result != ContentDialogResult.Primary)
+        {
+            return;
+        }
+
+        var selectedLanguage = comboBox.SelectedValue as string ?? AppConfig.UiLanguageSystem;
+        var normalizedLanguage = AppConfig.NormalizeUiLanguage(selectedLanguage);
+        var previousLanguage = AppConfig.UiLanguage;
+        AppConfig.SetUiLanguage(normalizedLanguage);
+
+        if (!string.Equals(previousLanguage, normalizedLanguage, StringComparison.Ordinal))
+        {
+            await ShowDialogAsync(
+                AppText.Get("Settings.Title"),
+                AppText.Get("Settings.SavedRestart"));
+        }
     }
 
     private async Task OpenSnippetEditorAsync(Snippet? initialSnippet, Snippet? originalSnippet)
@@ -1053,7 +1119,7 @@ public sealed partial class MainPage : Page
         }
         catch (Exception ex)
         {
-            _ = ShowDialogAsync("Smart Terminal", ex.Message);
+            _ = ShowDialogAsync(AppText.Get("SmartTerminal.Title"), ex.Message);
             return false;
         }
     }
@@ -1082,7 +1148,7 @@ public sealed partial class MainPage : Page
         catch (Exception ex)
         {
             _terminalLoadTask = null;
-            await ShowDialogAsync("Smart Terminal", ex.Message);
+            await ShowDialogAsync(AppText.Get("SmartTerminal.Title"), ex.Message);
         }
     }
 
@@ -1093,7 +1159,7 @@ public sealed partial class MainPage : Page
             DesignBrushResolver.ResolveBrush(
                 locked ? DesignBrushTokens.SelectionBrushKey : DesignBrushTokens.PanelBackdropBaseBrushKey,
                 locked ? DesignBrushTokens.ToggleActiveFallbackHex : DesignBrushTokens.ToggleInactiveFallbackHex),
-            locked ? "Unlock quick link" : "Lock quick link");
+            locked ? AppText.Get("QuickLink.Unlock") : AppText.Get("QuickLink.Lock"));
     }
 
     private void UpdateTerminalRememberAvailability()
@@ -1110,8 +1176,8 @@ public sealed partial class MainPage : Page
                 enabled ? DesignBrushTokens.SelectionBrushKey : DesignBrushTokens.PanelBackdropBaseBrushKey,
                 enabled ? DesignBrushTokens.ToggleActiveFallbackHex : DesignBrushTokens.ToggleInactiveFallbackHex),
             QuickLinkBar.IsRotationEnabled
-                ? (enabled ? "Disable rotation" : "Enable rotation")
-                : "Enable Lock to use rotation");
+                ? (enabled ? AppText.Get("QuickLink.Rotation.Disable") : AppText.Get("QuickLink.Rotation.Enable"))
+                : AppText.Get("QuickLink.Rotation.LockRequired"));
     }
 
     private void SyncRotationAvailability(bool lockEnabled)
@@ -1160,7 +1226,7 @@ public sealed partial class MainPage : Page
         }
         catch (Exception ex)
         {
-            await ShowDialogAsync("Import", ex.Message);
+            await ShowDialogAsync(AppText.Get("Import.Title"), ex.Message);
         }
     }
 
@@ -1194,18 +1260,18 @@ public sealed partial class MainPage : Page
 
         if (isRotation)
         {
-            text = "Next Slot";
-            tooltip = "Launch link in the next available rotation profile (Enter)";
+            text = AppText.Get("QuickLink.StartNextSlot");
+            tooltip = AppText.Get("QuickLink.StartNextSlotTooltip");
         }
         else if (selectedCount > 1)
         {
-            text = $"Launch ({selectedCount})";
-            tooltip = $"Launch link in {selectedCount} selected profiles (Enter)";
+            text = AppText.Format("QuickLink.StartTextMulti", selectedCount);
+            tooltip = AppText.Format("QuickLink.StartTooltipMulti", selectedCount);
         }
         else
         {
-            text = "Launch";
-            tooltip = "Launch link in selected profile (Enter)";
+            text = AppText.Get("QuickLink.Start");
+            tooltip = AppText.Get("QuickLink.StartTooltip");
         }
 
         QuickLinkBar.SetStartButtonText(text, tooltip);
@@ -1213,6 +1279,7 @@ public sealed partial class MainPage : Page
 
     private void ClearProfileSelections()
     {
+        ProfilesGrid.ClearSelectedItems();
         foreach (var item in GetProfileItems())
         {
             item.IsSelected = false;
@@ -1229,6 +1296,16 @@ public sealed partial class MainPage : Page
     private void UpdateCategoryTabs(ProfileCategoryTab activeTab)
     {
         TabsBar.ApplyActiveTab(activeTab);
+    }
+
+    private static List<LanguageOption> BuildLanguageOptions()
+    {
+        return
+        [
+            new LanguageOption(AppConfig.UiLanguageSystem, AppText.Get("Settings.Language.System")),
+            new LanguageOption(AppConfig.UiLanguageRussian, AppText.Get("Settings.Language.Russian")),
+            new LanguageOption(AppConfig.UiLanguageUkrainian, AppText.Get("Settings.Language.Ukrainian")),
+        ];
     }
 
     private IReadOnlyList<ProfileListItemViewModel> GetProfileItems()
@@ -1251,4 +1328,23 @@ public sealed partial class MainPage : Page
         
         return selected.ToList();
     }
+
+    private void SyncFlagsFromGridSelection()
+    {
+        var selected = ProfilesGrid.GetGridSelectedItems().ToHashSet();
+        foreach (var item in GetProfileItems())
+        {
+            item.IsSelected = selected.Contains(item);
+        }
+    }
+
+    private void SyncGridSelectionFromFlags()
+    {
+        var selected = GetProfileItems()
+            .Where(static item => item.IsSelected)
+            .ToList();
+        ProfilesGrid.SetSelectedItems(selected);
+    }
+
+    private sealed record LanguageOption(string Value, string Label);
 }

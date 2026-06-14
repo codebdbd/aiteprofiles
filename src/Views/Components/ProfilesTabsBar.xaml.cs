@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using AiteProfiles.Core.Localization;
 using AiteProfiles.Core.Design;
 using AiteProfiles.ViewModels;
 
@@ -10,6 +11,10 @@ public sealed partial class ProfilesTabsBar : UserControl
     public ProfilesTabsBar()
     {
         this.InitializeComponent();
+        AllTabText.Text = AppText.Get("Tabs.All");
+        FavoritesTabText.Text = AppText.Get("Tabs.Favorites");
+        FarmTabText.Text = AppText.Get("Tabs.Farm");
+        ScanButton.Content = AppText.Get("Tabs.Scan");
     }
 
     public event RoutedEventHandler? AllTabClick;

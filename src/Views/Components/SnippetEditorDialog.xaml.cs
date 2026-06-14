@@ -1,4 +1,5 @@
 using AiteProfiles.Models;
+using AiteProfiles.Core.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System;
@@ -25,6 +26,7 @@ public sealed partial class SnippetEditorDialog : ContentDialog
         _urlNormalizer = urlNormalizer ?? throw new ArgumentNullException(nameof(urlNormalizer));
 
         this.InitializeComponent();
+        ApplyLocalization();
 
         Tags = [];
         Urls = [];
@@ -230,5 +232,22 @@ public sealed partial class SnippetEditorDialog : ContentDialog
             Tags = [.. Tags],
             Urls = [.. Urls],
         };
+    }
+
+    private void ApplyLocalization()
+    {
+        Title = AppText.Get("SnippetEditor.Title");
+        PrimaryButtonText = AppText.Get("Common.Save");
+        CloseButtonText = AppText.Get("Common.Cancel");
+        LinkNameHeaderText.Text = AppText.Get("SnippetEditor.LinkName");
+        NameTextBox.PlaceholderText = AppText.Get("SnippetEditor.LinkNamePlaceholder");
+        CategoriesHeaderText.Text = AppText.Get("SnippetEditor.Categories");
+        TagInputBox.PlaceholderText = AppText.Get("SnippetEditor.TagsPlaceholder");
+        AddTagButton.Content = AppText.Get("SnippetEditor.Add");
+        CurrentTagsHeaderText.Text = AppText.Get("SnippetEditor.CurrentTags");
+        UrlsHeaderText.Text = AppText.Get("SnippetEditor.Urls");
+        UrlInputBox.PlaceholderText = "https://...";
+        AddUrlButton.Content = AppText.Get("SnippetEditor.Add");
+        LaunchUrlsHeaderText.Text = AppText.Get("SnippetEditor.UrlsHeader");
     }
 }

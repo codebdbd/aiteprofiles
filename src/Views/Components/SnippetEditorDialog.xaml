@@ -25,7 +25,7 @@
         <!-- Section: Name -->
         <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8">
             <FontIcon Glyph="&#xE8A5;" FontSize="16" FontFamily="Segoe Fluent Icons" Foreground="{StaticResource AccentBrush}" />
-            <TextBlock Text="Link Name" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <TextBlock x:Name="LinkNameHeaderText" Text="Link Name" FontWeight="SemiBold" VerticalAlignment="Center" />
         </StackPanel>
         
         <TextBox Grid.Row="1"
@@ -36,7 +36,7 @@
         <!-- Section: Tags -->
         <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
             <FontIcon Glyph="&#xE8EC;" FontSize="16" FontFamily="Segoe Fluent Icons" Foreground="{StaticResource AccentBrush}" />
-            <TextBlock Text="Categories / Tags" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <TextBlock x:Name="CategoriesHeaderText" Text="Categories / Tags" FontWeight="SemiBold" VerticalAlignment="Center" />
         </StackPanel>
 
         <Grid Grid.Row="3" ColumnSpacing="8">
@@ -50,6 +50,7 @@
                             TextChanged="TagInputTextChanged"
                             QuerySubmitted="TagInputQuerySubmitted" />
             <Button Grid.Column="1"
+                    x:Name="AddTagButton"
                     Content="Add"
                     MinWidth="70"
                     Style="{StaticResource ButtonStyle}"
@@ -67,6 +68,7 @@
                   Background="{StaticResource PanelBackdropBaseBrush}">
             <ListView.Header>
                 <TextBlock Text="Current tags" 
+                           x:Name="CurrentTagsHeaderText"
                            FontSize="12" 
                            Foreground="{StaticResource TextDimBrush}" 
                            Margin="12,8,12,4" />
@@ -96,7 +98,7 @@
         <!-- Section: Addresses -->
         <StackPanel Grid.Row="5" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
             <FontIcon Glyph="&#xE71B;" FontSize="16" FontFamily="Segoe Fluent Icons" Foreground="{StaticResource AccentBrush}" />
-            <TextBlock Text="Web Addresses (URLs)" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <TextBlock x:Name="UrlsHeaderText" Text="Web Addresses (URLs)" FontWeight="SemiBold" VerticalAlignment="Center" />
         </StackPanel>
 
         <Grid Grid.Row="6" ColumnSpacing="8">
@@ -110,6 +112,7 @@
                             TextChanged="UrlInputTextChanged"
                             QuerySubmitted="UrlInputQuerySubmitted" />
             <Button Grid.Column="1"
+                    x:Name="AddUrlButton"
                     Content="Add"
                     MinWidth="70"
                     Style="{StaticResource ButtonStyle}"
@@ -127,6 +130,7 @@
                   Background="{StaticResource PanelBackdropBaseBrush}">
             <ListView.Header>
                 <TextBlock Text="Launch these URLs" 
+                           x:Name="LaunchUrlsHeaderText"
                            FontSize="12" 
                            Foreground="{StaticResource TextDimBrush}" 
                            Margin="12,8,12,4" />

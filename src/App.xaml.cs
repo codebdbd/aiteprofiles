@@ -1,6 +1,7 @@
 using AiteProfiles.Api;
 using AiteProfiles.Core.Configuration;
 using AiteProfiles.Core.Diagnostics;
+using AiteProfiles.Core.Localization;
 using AiteProfiles.Core.Win32;
 using AiteProfiles.Domain.Chrome;
 using AiteProfiles.Runtime;
@@ -26,6 +27,7 @@ public partial class App : Microsoft.UI.Xaml.Application
 
     public App()
     {
+        AppConfig.ApplyUiLanguage();
         this.InitializeComponent();
         Services = Core.ServiceRegistry.BuildServices();
         _logger = Services.GetRequiredService<ILogger<App>>();
@@ -51,7 +53,11 @@ public partial class App : Microsoft.UI.Xaml.Application
             StartupDiagnostics.Write("OnLaunched.MainWindow.resolved");
             _mainWindow.ShowWindow();
             StartupDiagnostics.Write("OnLaunched.MainWindow.shown");
-            _ = _mainWindow.DispatcherQueue.TryEnqueue(() => StartRuntimeServices(_mainWindow));
+            if (!_mainWindow.DispatcherQueue.TryEnqueue(() => StartRuntimeServices(_mainWindow)))
+            {
+                _logger.LogWarning("Failed to enqueue StartRuntimeServices.");
+                StartRuntimeServices(_mainWindow);
+            }
         }
         catch (Exception ex)
         {
@@ -59,7 +65,7 @@ public partial class App : Microsoft.UI.Xaml.Application
             _logger.LogCritical(ex, "Startup failed.");
             NativeMessageBox.ShowError(
                 AppConfig.AppName,
-                $"Application startup failed.{Environment.NewLine}{Environment.NewLine}{BuildExceptionText(ex)}");
+                AppText.Format("App.StartupFailed", Environment.NewLine, BuildExceptionText(ex)));
             Exit();
         }
     }
@@ -83,7 +89,7 @@ public partial class App : Microsoft.UI.Xaml.Application
             _logger.LogCritical("Google Chrome executable was not found.");
             NativeMessageBox.ShowError(
                 AppConfig.AppName,
-                "Google Chrome was not found on this computer.\n\nInstall Google Chrome and start the application again.\nDownload: https://www.google.com/chrome/");
+                AppText.Get("App.ChromeMissing"));
             return false;
         }
 
@@ -93,11 +99,14 @@ public partial class App : Microsoft.UI.Xaml.Application
     private void StartRuntimeServices(MainWindow window)
     {
         StartupDiagnostics.Write("StartRuntimeServices.begin");
-        _ = window.DispatcherQueue.TryEnqueue(window.EnsureTrayBindings);
+        if (!window.DispatcherQueue.TryEnqueue(window.EnsureTrayBindings))
+        {
+            _logger.LogWarning("Failed to enqueue EnsureTrayBindings.");
+            window.EnsureTrayBindings();
+        }
         StartPipeServer(window);
         _ = Task.Run(StartApiServerSafe);
         _ = Task.Run(() => StartHotkeyListenerSafe(window));
-        this.UnhandledException += (_, _) => ShutdownServices();
     }
 
     private void StartApiServerSafe()
@@ -145,7 +154,7 @@ public partial class App : Microsoft.UI.Xaml.Application
             _logger.LogCritical(ex, "Single-instance initialization failed.");
             NativeMessageBox.ShowError(
                 AppConfig.AppName,
-                $"Failed to initialize single-instance mode.{Environment.NewLine}{Environment.NewLine}{ex.Message}");
+                AppText.Format("App.SingleInstanceFailed", Environment.NewLine, ex.Message));
             return false;
         }
     }
@@ -167,7 +176,7 @@ public partial class App : Microsoft.UI.Xaml.Application
             _logger.LogWarning("Global hotkey {Hotkey} is unavailable.", AppConfig.GlobalShowHotkeyDisplay);
             NativeMessageBox.ShowWarning(
                 AppConfig.AppName,
-                $"Global hotkey {AppConfig.GlobalShowHotkeyDisplay} could not be registered.\nIt may already be in use by another application.");
+                AppText.Format("App.HotkeyUnavailable", AppConfig.GlobalShowHotkeyDisplay));
         }
     }
 
@@ -180,7 +189,7 @@ public partial class App : Microsoft.UI.Xaml.Application
                 "Credential Manager token is not persisted. API token may rotate every startup.");
             NativeMessageBox.ShowWarning(
                 AppConfig.AppName,
-                "Windows Credential Manager is unavailable.\n\nThe API token will be regenerated on every restart, which will break existing n8n integrations.\n\nMake sure the application is not running as a system service.");
+                AppText.Get("App.CredentialUnavailable"));
         }
 
         _httpServer = Services.GetRequiredService<LocalHttpServer>();
@@ -192,7 +201,7 @@ public partial class App : Microsoft.UI.Xaml.Application
                 AppConfig.HttpPort);
             NativeMessageBox.ShowWarning(
                 AppConfig.AppName,
-                $"Failed to start the n8n HTTP integration on port {AppConfig.HttpPort}.\nCheck whether the port is already in use by another application.\nThe token is stored in Windows Credential Manager: {AppConfig.TokenCredName}");
+                AppText.Format("App.HttpStartFailed", AppConfig.HttpPort, AppConfig.TokenCredName));
             return;
         }
 
@@ -270,7 +279,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         StartupDiagnostics.Write("UnhandledException", e.Exception);
         _logger.LogCritical(e.Exception, "Unhandled application exception.");
         e.Handled = true;
-        NativeMessageBox.ShowError("Application Error", BuildExceptionText(e.Exception));
+        NativeMessageBox.ShowError(AppText.Get("App.ApplicationError"), BuildExceptionText(e.Exception));
         ShutdownServices();
         Exit();
     }

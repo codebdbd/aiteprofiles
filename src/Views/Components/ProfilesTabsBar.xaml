@@ -17,51 +17,32 @@
                 <Button x:Name="AllTabButton"
                         Click="HandleAllTabClick"
                         Style="{StaticResource TabStripButtonStyle}">
-                    <StackPanel Spacing="4">
-                        <TextBlock x:Name="AllTabText"
-                                   Text="All"
-                                   Style="{StaticResource TabLabelTextStyle}"
-                                   FontWeight="SemiBold" />
-                        <Border x:Name="AllTabUnderline"
-                                Height="2"
-                                CornerRadius="1"
-                                Background="{StaticResource AccentStrongBrush}" />
-                    </StackPanel>
+                    <TextBlock x:Name="AllTabText"
+                               Text="All"
+                               Style="{StaticResource TabLabelTextStyle}"
+                               FontWeight="SemiBold" />
                 </Button>
 
                 <Button x:Name="FavoritesTabButton"
                         Click="HandleFavoritesTabClick"
                         Style="{StaticResource TabStripButtonStyle}">
-                    <StackPanel Spacing="4">
-                        <TextBlock x:Name="FavoritesTabText"
-                                   Text="Favorites"
-                                   Style="{StaticResource TabLabelMutedTextStyle}" />
-                        <Border x:Name="FavoritesTabUnderline"
-                                Height="2"
-                                CornerRadius="1"
-                                Background="{StaticResource AccentStrongBrush}"
-                                Opacity="0" />
-                    </StackPanel>
+                    <TextBlock x:Name="FavoritesTabText"
+                               Text="Favorites"
+                               Style="{StaticResource TabLabelMutedTextStyle}" />
                 </Button>
 
                 <Button x:Name="FarmTabButton"
                         Click="HandleFarmTabClick"
                         Style="{StaticResource TabStripButtonStyle}">
-                    <StackPanel Spacing="4">
-                        <TextBlock x:Name="FarmTabText"
-                                   Text="Farm"
-                                   Style="{StaticResource TabLabelMutedTextStyle}" />
-                        <Border x:Name="FarmTabUnderline"
-                                Height="2"
-                                CornerRadius="1"
-                                Background="{StaticResource AccentStrongBrush}"
-                                Opacity="0" />
-                    </StackPanel>
+                    <TextBlock x:Name="FarmTabText"
+                               Text="Farm"
+                               Style="{StaticResource TabLabelMutedTextStyle}" />
                 </Button>
         </StackPanel>
 
         <TextBox Grid.Column="1"
                  x:Name="SearchBox"
+                 Style="{StaticResource ProfilesSearchTextBoxStyle}"
                  Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                  PlaceholderText="{Binding SearchPlaceholder, Mode=OneWay}"
                  VerticalContentAlignment="Center"
