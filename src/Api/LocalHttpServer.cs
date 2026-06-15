@@ -15,7 +15,7 @@ namespace AiteProfiles.Api;
 public sealed class LocalHttpServer(
     ProfilesApiService apiService,
     ITokenService tokenService,
-    ILogger<LocalHttpServer> logger)
+    ILogger<LocalHttpServer> logger) : IDisposable
 {
     private const int MaxBodyBytes = 64 * 1024;
     private const int MaxConcurrentRequests = 16;
@@ -26,15 +26,26 @@ public sealed class LocalHttpServer(
     private CancellationTokenSource? _cts;
     private int? _port;
     private string? _cachedToken;
+    private DateTimeOffset _tokenCachedAt = DateTimeOffset.MinValue;
+    private static readonly TimeSpan TokenCacheTtl = TimeSpan.FromMinutes(5);
 
     public int? Port => _port;
 
-    private string GetToken() =>
-        _cachedToken ??= tokenService.LoadOrCreateApiToken(
+    private string GetToken()
+    {
+        if (_cachedToken is not null && (DateTimeOffset.UtcNow - _tokenCachedAt) < TokenCacheTtl)
+        {
+            return _cachedToken;
+        }
+
+        _cachedToken = tokenService.LoadOrCreateApiToken(
             appDataDir: AppConfig.AppDataDir,
             tokenFilePath: AppConfig.TokenFile,
             targetName: AppConfig.TokenCredName,
             appName: AppConfig.AppName);
+        _tokenCachedAt = DateTimeOffset.UtcNow;
+        return _cachedToken;
+    }
 
     private static HashSet<string> GetAllowedOrigins() =>
         new(AppConfig.HttpAllowedOrigins, StringComparer.OrdinalIgnoreCase);
@@ -69,9 +80,8 @@ public sealed class LocalHttpServer(
         return true;
     }
 
-    public void Stop(TimeSpan? timeout = null)
+    public void Stop()
     {
-        _ = timeout;
         var listener = _listener;
         var task = _serverTask;
         var cts = _cts;
@@ -250,8 +260,9 @@ public sealed class LocalHttpServer(
             {
                 WriteJson(response, request, (int)HttpStatusCode.OK, apiService.GetProfilesList());
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                logger.LogDebug(ex, "Failed to get profiles list");
                 WriteJson(response, request, (int)HttpStatusCode.InternalServerError, ApiResult.Error("Internal error"));
             }
 
@@ -317,8 +328,9 @@ public sealed class LocalHttpServer(
                 return;
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            logger.LogDebug(ex, "Failed to process POST request");
             WriteJson(response, request, (int)HttpStatusCode.InternalServerError, ApiResult.Error("Internal error"));
             return;
         }
@@ -387,6 +399,8 @@ public sealed class LocalHttpServer(
         response.ContentType = "application/json; charset=utf-8";
         response.ContentLength64 = body.Length;
         response.Headers["Access-Control-Allow-Origin"] = ResolveOrigin(request);
+        response.Headers["X-Content-Type-Options"] = "nosniff";
+        response.Headers["X-Frame-Options"] = "DENY";
         response.OutputStream.Write(body, 0, body.Length);
     }
 
@@ -401,5 +415,12 @@ public sealed class LocalHttpServer(
         public const string Get = "GET";
         public const string Post = "POST";
         public const string Options = "OPTIONS";
+    }
+
+    public void Dispose()
+    {
+        Stop();
+        _requestThrottle.Dispose();
+        _cts?.Dispose();
     }
 }

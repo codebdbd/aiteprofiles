@@ -4,9 +4,21 @@
 **/bin_alt/
 **/obj_alt/
 artifacts/
+TestResults/
 
 # User/local IDE files
 .vs/
 *.user
 *.suo
 .codex/
+
+# Publish artifacts
+*.msi
+*.appinstaller
+*.appxbundle
+*.nupkg
+*.pubxml
+
+# Cache files
+project.nuget.cache
+*.nuget.g.*

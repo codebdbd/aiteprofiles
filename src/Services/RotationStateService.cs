@@ -1,4 +1,5 @@
 using AiteProfiles.Core.Configuration;
+using AiteProfiles.Core.IO;
 using System;
 using System.IO;
 using System.Text.Json;
@@ -106,13 +107,12 @@ public sealed class RotationStateService
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_statePath)!);
-            var json = JsonSerializer.Serialize(new RotationStateRecord
+            AtomicJsonWriter.Write(_statePath, new RotationStateRecord
             {
                 Enabled = _enabled,
                 LastProfileKey = _lastProfileKey,
                 RotationOrder = _rotationOrder,
             });
-            File.WriteAllText(_statePath, json);
         }
         catch
         {

@@ -1,3 +1,4 @@
+using AiteProfiles.Core;
 using AiteProfiles.Application.Refresh;
 using AiteProfiles.Application.Workers;
 using AiteProfiles.Core.Localization;
@@ -14,6 +15,7 @@ using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Windows.ApplicationModel.DataTransfer;
 
@@ -167,12 +169,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    public void RequestInitialRefresh()
-    {
-        // Profile refresh is intentionally not triggered on startup.
-        // It runs silently after a user launch action.
-    }
-
     public void ApplyFilterAndSort()
     {
         if (_disposed)
@@ -315,7 +311,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             if (launched)
             {
                 PersistRotationOrderSnapshot();
-                _rotationStateService.SetLastProfileKey(BuildKey(nextProfile.Folder, nextProfile.Path));
+                _rotationStateService.SetLastProfileKey(ProfileKey.Build(nextProfile.Folder, nextProfile.Path));
             }
 
         }
@@ -710,18 +706,26 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         FilteredProfiles.CollectionChanged -= HandleFilteredProfilesChanged;
 
-        var currentItems = FilteredProfiles.ToList();
         var targetItems = items;
 
-        // Simple diffing: update existing, remove old, add new
-        var currentKeys = currentItems.Select(static p => BuildKey(p.Folder, p.Path)).ToHashSet(StringComparer.Ordinal);
-        var targetKeys = targetItems.Select(static p => BuildKey(p.Folder, p.Path)).ToHashSet(StringComparer.Ordinal);
+        // Build index of current items for O(1) lookup
+        var currentIndex = new Dictionary<string, int>(FilteredProfiles.Count, StringComparer.Ordinal);
+        for (var i = 0; i < FilteredProfiles.Count; i++)
+        {
+            currentIndex[ProfileKey.Build(FilteredProfiles[i].Folder, FilteredProfiles[i].Path)] = i;
+        }
+
+        var targetKeys = new HashSet<string>(targetItems.Count, StringComparer.Ordinal);
+        foreach (var item in targetItems)
+        {
+            targetKeys.Add(ProfileKey.Build(item.Folder, item.Path));
+        }
 
         // 1. Remove items not in target
         for (var i = FilteredProfiles.Count - 1; i >= 0; i--)
         {
             var item = FilteredProfiles[i];
-            if (!targetKeys.Contains(BuildKey(item.Folder, item.Path)))
+            if (!targetKeys.Contains(ProfileKey.Build(item.Folder, item.Path)))
             {
                 FilteredProfiles.RemoveAt(i);
             }
@@ -731,29 +735,19 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         for (var i = 0; i < targetItems.Count; i++)
         {
             var targetItem = targetItems[i];
-            var targetKey = BuildKey(targetItem.Folder, targetItem.Path);
+            var targetKey = ProfileKey.Build(targetItem.Folder, targetItem.Path);
 
             if (i < FilteredProfiles.Count)
             {
-                var currentKey = BuildKey(FilteredProfiles[i].Folder, FilteredProfiles[i].Path);
+                var currentKey = ProfileKey.Build(FilteredProfiles[i].Folder, FilteredProfiles[i].Path);
                 if (currentKey == targetKey)
                 {
-                    // Already in correct position, the item itself is updated in ReloadFromStore
+                    // Already in correct position
                     continue;
                 }
 
                 // Find where it is and move it, or insert it
-                var existingIndex = -1;
-                for (var j = i + 1; j < FilteredProfiles.Count; j++)
-                {
-                    if (BuildKey(FilteredProfiles[j].Folder, FilteredProfiles[j].Path) == targetKey)
-                    {
-                        existingIndex = j;
-                        break;
-                    }
-                }
-
-                if (existingIndex != -1)
+                if (currentIndex.TryGetValue(targetKey, out var existingIndex) && existingIndex > i)
                 {
                     FilteredProfiles.Move(existingIndex, i);
                 }
@@ -785,29 +779,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         var selectedKeys = _selectedProfiles
-            .Select(static item => BuildKey(item.Folder, item.Path))
+            .Select(static item => ProfileKey.Build(item.Folder, item.Path))
             .ToHashSet(StringComparer.Ordinal);
 
         _selectedProfiles = FilteredProfiles
-            .Where(item => selectedKeys.Contains(BuildKey(item.Folder, item.Path)))
+            .Where(item => selectedKeys.Contains(ProfileKey.Build(item.Folder, item.Path)))
             .ToList();
 
         UpdateFavoriteTargetForSelection();
         OnPropertyChanged(nameof(SelectedProfileFolder));
-    }
-
-    private IEnumerable<ProfileListItemViewModel> SortByName(IEnumerable<ProfileListItemViewModel> source)
-    {
-        if (_lastSortAscending)
-        {
-            return source
-                .OrderBy(static profile => profile.SortNameKey, StringComparer.Ordinal)
-                .ThenBy(static profile => profile.SortFolderKey, StringComparer.Ordinal);
-        }
-
-        return source
-            .OrderByDescending(static profile => profile.SortNameKey, StringComparer.Ordinal)
-            .ThenByDescending(static profile => profile.SortFolderKey, StringComparer.Ordinal);
     }
 
     private IEnumerable<ProfileListItemViewModel> SortByEmail(IEnumerable<ProfileListItemViewModel> source)
@@ -853,7 +833,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             .OrderByDescending(profile => GetProfileSortBucket(profile.Folder))
             .ThenByDescending(profile => GetProfileSortNumber(profile.Folder))
             .ThenByDescending(profile => profile.SortFolderKey, StringComparer.Ordinal)
-            .ThenBy(profile => profile.SortNameKey, StringComparer.Ordinal);
+            .ThenByDescending(profile => profile.SortNameKey, StringComparer.Ordinal);
     }
 
     private static int GetProfileSortBucket(string folder)
@@ -989,7 +969,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         if (!string.IsNullOrWhiteSpace(lastProfileKey))
         {
             var lastIndex = visible.FindIndex(profile =>
-                string.Equals(BuildKey(profile.Folder, profile.Path), lastProfileKey, StringComparison.Ordinal));
+                string.Equals(ProfileKey.Build(profile.Folder, profile.Path), lastProfileKey, StringComparison.Ordinal));
             if (lastIndex >= 0)
             {
                 return visible[(lastIndex + 1) % visible.Count];
@@ -998,9 +978,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         if (_selectedProfiles.Count > 0)
         {
-            var selectedKey = BuildKey(_selectedProfiles[0].Folder, _selectedProfiles[0].Path);
+            var selectedKey = ProfileKey.Build(_selectedProfiles[0].Folder, _selectedProfiles[0].Path);
             var selectedIndex = visible.FindIndex(profile =>
-                string.Equals(BuildKey(profile.Folder, profile.Path), selectedKey, StringComparison.Ordinal));
+                string.Equals(ProfileKey.Build(profile.Folder, profile.Path), selectedKey, StringComparison.Ordinal));
             if (selectedIndex >= 0)
             {
                 return visible[selectedIndex];
@@ -1019,7 +999,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         var visibleByKey = visible.ToDictionary(
-            profile => BuildKey(profile.Folder, profile.Path),
+            profile => ProfileKey.Build(profile.Folder, profile.Path),
             StringComparer.Ordinal);
         var ordered = new List<ProfileListItemViewModel>(visible.Count);
         var seenKeys = new HashSet<string>(StringComparer.Ordinal);
@@ -1034,7 +1014,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         foreach (var profile in visible)
         {
-            var key = BuildKey(profile.Folder, profile.Path);
+            var key = ProfileKey.Build(profile.Folder, profile.Path);
             if (seenKeys.Add(key))
             {
                 ordered.Add(profile);
@@ -1042,7 +1022,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         var normalizedOrder = ordered
-            .Select(profile => BuildKey(profile.Folder, profile.Path))
+            .Select(profile => ProfileKey.Build(profile.Folder, profile.Path))
             .ToArray();
         var savedOrder = _rotationStateService.GetRotationOrder();
         if (!savedOrder.SequenceEqual(normalizedOrder, StringComparer.Ordinal))
@@ -1061,7 +1041,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         var visibleOrder = FilteredProfiles
-            .Select(profile => BuildKey(profile.Folder, profile.Path))
+            .Select(profile => ProfileKey.Build(profile.Folder, profile.Path))
             .ToArray();
         _rotationStateService.SetRotationOrder(visibleOrder);
     }
@@ -1099,12 +1079,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private void NormalizeFlagSelectionToVisibleScope(IReadOnlyList<ProfileListItemViewModel> visibleItems)
     {
         var visibleKeys = visibleItems
-            .Select(static item => BuildKey(item.Folder, item.Path))
+            .Select(static item => ProfileKey.Build(item.Folder, item.Path))
             .ToHashSet(StringComparer.Ordinal);
 
         foreach (var item in _allProfiles)
         {
-            if (!visibleKeys.Contains(BuildKey(item.Folder, item.Path)))
+            if (!visibleKeys.Contains(ProfileKey.Build(item.Folder, item.Path)))
             {
                 item.IsSelected = false;
             }
@@ -1128,7 +1108,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private void SetFavorite(ProfileListItemViewModel item, bool value)
     {
-        var key = BuildKey(item.Folder, item.Path);
+        var key = ProfileKey.Build(item.Folder, item.Path);
         var previous = item.IsFavorite;
         item.IsFavorite = value;
 
@@ -1136,7 +1116,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             _store.MarkFavorite(item.Folder, item.Path, value, persist: false);
             var match = _allProfiles.FirstOrDefault(profile =>
-                string.Equals(BuildKey(profile.Folder, profile.Path), key, StringComparison.Ordinal));
+                string.Equals(ProfileKey.Build(profile.Folder, profile.Path), key, StringComparison.Ordinal));
             if (match is not null)
             {
                 match.IsFavorite = value;
@@ -1217,8 +1197,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _favoriteTarget = !allFavorites;
     }
 
-    private static string BuildKey(string folder, string path) => $"{folder}::{path}";
-
     private void NotifyCommandCanExecuteChanged()
     {
         RefreshCommand.NotifyCanExecuteChanged();
@@ -1241,7 +1219,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private void SetFarm(ProfileListItemViewModel item, bool value)
     {
-        var key = BuildKey(item.Folder, item.Path);
+        var key = ProfileKey.Build(item.Folder, item.Path);
         var previous = item.IsFarm;
         item.IsFarm = value;
 
@@ -1249,7 +1227,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             _store.MarkFarm(item.Folder, item.Path, value, persist: false);
             var match = _allProfiles.FirstOrDefault(profile =>
-                string.Equals(BuildKey(profile.Folder, profile.Path), key, StringComparison.Ordinal));
+                string.Equals(ProfileKey.Build(profile.Folder, profile.Path), key, StringComparison.Ordinal));
             if (match is not null)
             {
                 match.IsFarm = value;
@@ -1297,7 +1275,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             _store.SetTags(item.Folder, item.Path, normalized, persist: true);
             var match = _allProfiles.FirstOrDefault(profile =>
-                string.Equals(BuildKey(profile.Folder, profile.Path), BuildKey(item.Folder, item.Path), StringComparison.Ordinal));
+                string.Equals(ProfileKey.Build(profile.Folder, profile.Path), ProfileKey.Build(item.Folder, item.Path), StringComparison.Ordinal));
             if (match is not null)
             {
                 match.TagsText = item.TagsText;
@@ -1342,10 +1320,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private void ScheduleFilterApply()
     {
-        _searchDebounceCts?.Cancel();
-        _searchDebounceCts?.Dispose();
-        _searchDebounceCts = new CancellationTokenSource();
-        var token = _searchDebounceCts.Token;
+        var old = Interlocked.Exchange(ref _searchDebounceCts, new CancellationTokenSource());
+        old?.Cancel();
+        old?.Dispose();
+        var token = _searchDebounceCts!.Token;
 
         _ = Task.Run(async () =>
         {
@@ -1376,8 +1354,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _refreshController.BusyChanged -= OnRefreshBusyChanged;
         _refreshController.Refreshed -= OnRefreshCompleted;
         _refreshController.Failed -= OnRefreshFailed;
-        _searchDebounceCts?.Cancel();
-        _searchDebounceCts?.Dispose();
+        var cts = Interlocked.Exchange(ref _searchDebounceCts, null);
+        cts?.Cancel();
+        cts?.Dispose();
     }
 }
 

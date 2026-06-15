@@ -1,3 +1,4 @@
+using AiteProfiles.Core;
 using AiteProfiles.Core.IO;
 using AiteProfiles.Core.Configuration;
 using AiteProfiles.Domain.Chrome;
@@ -23,7 +24,7 @@ public sealed class ProfilesStore
 
     private readonly IProfileScanner _chrome;
     private readonly ILogger<ProfilesStore> _logger;
-    private readonly ReaderWriterLockSlim _lock = new(LockRecursionPolicy.SupportsRecursion);
+    private readonly ReaderWriterLockSlim _lock = new();
     private readonly string _favoritesFilePath;
     private readonly string _farmFilePath;
     private readonly string _tagsFilePath;
@@ -161,15 +162,13 @@ public sealed class ProfilesStore
 
     public void MarkFavorite(string folder, string path, bool value, bool persist = true)
     {
-        var key = FavoriteKey(folder, path);
-        var changed = false;
-        HashSet<string>? favoritesSnapshot = null;
-        List<Profile>? profilesSnapshot = null;
+        var key = ProfileKey.Build(folder, path);
 
         _lock.EnterWriteLock();
         try
         {
             var nextFavorites = new HashSet<string>(_favorites, StringComparer.Ordinal);
+            var changed = false;
             if (value && !nextFavorites.Contains(key))
             {
                 nextFavorites.Add(key);
@@ -181,39 +180,22 @@ public sealed class ProfilesStore
                 changed = true;
             }
 
-            if (changed)
+            if (!changed)
             {
-                favoritesSnapshot = nextFavorites;
-                profilesSnapshot = _profiles.Select(profile =>
-                    string.Equals(profile.Folder, folder, StringComparison.Ordinal) &&
-                    string.Equals(profile.Path, path, StringComparison.Ordinal)
-                        ? profile with { IsFavorite = value }
-                        : profile).ToList();
-
-                if (!persist)
-                {
-                    _favorites = favoritesSnapshot;
-                    _profiles = profilesSnapshot;
-                }
+                return;
             }
-        }
-        finally
-        {
-            _lock.ExitWriteLock();
-        }
 
-        if (!changed || favoritesSnapshot is null || profilesSnapshot is null || !persist)
-        {
-            return;
-        }
+            _favorites = nextFavorites;
+            _profiles = _profiles.Select(profile =>
+                string.Equals(profile.Folder, folder, StringComparison.Ordinal) &&
+                string.Equals(profile.Path, path, StringComparison.Ordinal)
+                    ? profile with { IsFavorite = value }
+                    : profile).ToList();
 
-        SaveFavorites(favoritesSnapshot);
-
-        _lock.EnterWriteLock();
-        try
-        {
-            _favorites = favoritesSnapshot;
-            _profiles = profilesSnapshot;
+            if (persist)
+            {
+                SaveFavorites(nextFavorites);
+            }
         }
         finally
         {
@@ -223,15 +205,13 @@ public sealed class ProfilesStore
 
     public void MarkFarm(string folder, string path, bool value, bool persist = true)
     {
-        var key = FavoriteKey(folder, path);
-        var changed = false;
-        HashSet<string>? farmSnapshot = null;
-        List<Profile>? profilesSnapshot = null;
+        var key = ProfileKey.Build(folder, path);
 
         _lock.EnterWriteLock();
         try
         {
             var nextFarm = new HashSet<string>(_farm, StringComparer.Ordinal);
+            var changed = false;
             if (value && !nextFarm.Contains(key))
             {
                 nextFarm.Add(key);
@@ -243,39 +223,22 @@ public sealed class ProfilesStore
                 changed = true;
             }
 
-            if (changed)
+            if (!changed)
             {
-                farmSnapshot = nextFarm;
-                profilesSnapshot = _profiles.Select(profile =>
-                    string.Equals(profile.Folder, folder, StringComparison.Ordinal) &&
-                    string.Equals(profile.Path, path, StringComparison.Ordinal)
-                        ? profile with { IsFarm = value }
-                        : profile).ToList();
-
-                if (!persist)
-                {
-                    _farm = farmSnapshot;
-                    _profiles = profilesSnapshot;
-                }
+                return;
             }
-        }
-        finally
-        {
-            _lock.ExitWriteLock();
-        }
 
-        if (!changed || farmSnapshot is null || profilesSnapshot is null || !persist)
-        {
-            return;
-        }
+            _farm = nextFarm;
+            _profiles = _profiles.Select(profile =>
+                string.Equals(profile.Folder, folder, StringComparison.Ordinal) &&
+                string.Equals(profile.Path, path, StringComparison.Ordinal)
+                    ? profile with { IsFarm = value }
+                    : profile).ToList();
 
-        SaveFarm(farmSnapshot);
-
-        _lock.EnterWriteLock();
-        try
-        {
-            _farm = farmSnapshot;
-            _profiles = profilesSnapshot;
+            if (persist)
+            {
+                SaveFarm(nextFarm);
+            }
         }
         finally
         {
@@ -301,11 +264,8 @@ public sealed class ProfilesStore
 
     public void SetTags(string folder, string path, string tagsText, bool persist = true)
     {
-        var key = FavoriteKey(folder, path);
+        var key = ProfileKey.Build(folder, path);
         var normalized = NormalizeTags(tagsText);
-        var changed = false;
-        Dictionary<string, string>? tagsSnapshot = null;
-        List<Profile>? profilesSnapshot = null;
 
         _lock.EnterWriteLock();
         try
@@ -326,38 +286,17 @@ public sealed class ProfilesStore
                 nextTags[key] = normalized;
             }
 
-            tagsSnapshot = nextTags;
-            profilesSnapshot = _profiles.Select(profile =>
+            _tags = nextTags;
+            _profiles = _profiles.Select(profile =>
                 string.Equals(profile.Folder, folder, StringComparison.Ordinal) &&
                 string.Equals(profile.Path, path, StringComparison.Ordinal)
                     ? profile with { TagsText = normalized }
                     : profile).ToList();
 
-            changed = true;
-
-            if (!persist)
+            if (persist)
             {
-                _tags = tagsSnapshot;
-                _profiles = profilesSnapshot;
+                SaveTags(nextTags);
             }
-        }
-        finally
-        {
-            _lock.ExitWriteLock();
-        }
-
-        if (!changed || tagsSnapshot is null || profilesSnapshot is null || !persist)
-        {
-            return;
-        }
-
-        SaveTags(tagsSnapshot);
-
-        _lock.EnterWriteLock();
-        try
-        {
-            _tags = tagsSnapshot;
-            _profiles = profilesSnapshot;
         }
         finally
         {
@@ -402,7 +341,7 @@ public sealed class ProfilesStore
         _lock.EnterReadLock();
         try
         {
-            return _favorites.Contains(FavoriteKey(folder, path));
+            return _favorites.Contains(ProfileKey.Build(folder, path));
         }
         finally
         {
@@ -415,7 +354,7 @@ public sealed class ProfilesStore
         _lock.EnterReadLock();
         try
         {
-            return _farm.Contains(FavoriteKey(folder, path));
+            return _farm.Contains(ProfileKey.Build(folder, path));
         }
         finally
         {
@@ -428,7 +367,7 @@ public sealed class ProfilesStore
         _lock.EnterReadLock();
         try
         {
-            return _tags.TryGetValue(FavoriteKey(folder, path), out var tags) ? tags : string.Empty;
+            return _tags.TryGetValue(ProfileKey.Build(folder, path), out var tags) ? tags : string.Empty;
         }
         finally
         {
@@ -455,8 +394,6 @@ public sealed class ProfilesStore
             _lock.ExitReadLock();
         }
     }
-
-    private static string FavoriteKey(string folder, string path) => $"{folder}::{path}";
 
     private static string BuildSearchKey(string folder, string name, string email, string path) =>
         $"{folder} {name} {email} {path}".ToLowerInvariant().Trim();
@@ -502,7 +439,7 @@ public sealed class ProfilesStore
                         continue;
                     }
 
-                    migrated.Add(FavoriteKey(folder, path));
+                    migrated.Add(ProfileKey.Build(folder, path));
                 }
 
                 _favorites = migrated;
@@ -891,9 +828,9 @@ public sealed class ProfilesStore
                 Email = row.Email,
                 LastTs = row.LastTs,
                 Path = row.Path,
-                IsFavorite = favorites.Contains(FavoriteKey(row.Folder, row.Path)),
-                IsFarm = farm.Contains(FavoriteKey(row.Folder, row.Path)),
-                TagsText = tags.TryGetValue(FavoriteKey(row.Folder, row.Path), out var value) ? value : string.Empty,
+                IsFavorite = favorites.Contains(ProfileKey.Build(row.Folder, row.Path)),
+                IsFarm = farm.Contains(ProfileKey.Build(row.Folder, row.Path)),
+                TagsText = tags.TryGetValue(ProfileKey.Build(row.Folder, row.Path), out var value) ? value : string.Empty,
                 Passwords = row.Passwords,
                 Bookmarks = row.Bookmarks,
                 DiskMb = row.DiskMb,
@@ -911,7 +848,7 @@ public sealed class ProfilesStore
         var profiles = new Dictionary<string, CacheProfileEntry>(StringComparer.Ordinal);
         foreach (var row in rows)
         {
-            profiles[FavoriteKey(row.Folder, row.Path)] = new CacheProfileEntry
+            profiles[ProfileKey.Build(row.Folder, row.Path)] = new CacheProfileEntry
             {
                 Folder = row.Folder,
                 Name = row.Name,

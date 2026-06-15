@@ -35,6 +35,8 @@ public static class AppConfig
 
     private static volatile AppConfigurationData? _settings;
     private static volatile IReadOnlyCollection<string>? _allowedOriginsCache;
+    private static FileSystemWatcher? _settingsWatcher;
+    private static Timer? _settingsReloadTimer;
     public const string UiLanguageSystem = "system";
     public const string UiLanguageRussian = "ru-RU";
     public const string UiLanguageUkrainian = "uk-UA";
@@ -113,9 +115,62 @@ public static class AppConfig
                     _settings = JsonSerializer.Deserialize<AppConfigurationData>(json);
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                // Fallback to defaults on error
+                System.Diagnostics.Debug.WriteLine($"Failed to load settings: {ex.Message}");
+            }
+
+            _settings ??= new AppConfigurationData();
+            ValidateSettings(_settings);
+            _allowedOriginsCache = null;
+            StartSettingsWatcher();
+        }
+    }
+
+    private static void StartSettingsWatcher()
+    {
+        if (_settingsWatcher is not null) return;
+
+        try
+        {
+            var dir = Path.GetDirectoryName(SettingsFile);
+            if (string.IsNullOrWhiteSpace(dir)) return;
+
+            Directory.CreateDirectory(dir);
+            _settingsWatcher = new FileSystemWatcher(dir, Path.GetFileName(SettingsFile))
+            {
+                NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size,
+                EnableRaisingEvents = true,
+            };
+            _settingsWatcher.Changed += OnSettingsFileChanged;
+        }
+        catch
+        {
+            // Best effort
+        }
+    }
+
+    private static void OnSettingsFileChanged(object sender, FileSystemEventArgs e)
+    {
+        _settingsReloadTimer?.Dispose();
+        _settingsReloadTimer = new Timer(_ => ReloadSettings(), null, 200, Timeout.Infinite);
+    }
+
+    public static void ReloadSettings()
+    {
+        lock (_settingsLock)
+        {
+            try
+            {
+                if (File.Exists(SettingsFile))
+                {
+                    var json = File.ReadAllText(SettingsFile);
+                    _settings = JsonSerializer.Deserialize<AppConfigurationData>(json);
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Failed to reload settings: {ex.Message}");
             }
 
             _settings ??= new AppConfigurationData();
@@ -138,6 +193,15 @@ public static class AppConfig
         }
 
         settings.UiLanguage = NormalizeUiLanguage(settings.UiLanguage);
+
+        if (settings.HttpAllowedOrigins is null || settings.HttpAllowedOrigins.Length == 0)
+        {
+            settings.HttpAllowedOrigins =
+            [
+                "http://127.0.0.1",
+                "http://localhost"
+            ];
+        }
     }
 
     private static readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
@@ -241,17 +305,26 @@ public static class AppConfig
             }
             catch (IOException)
             {
-                // Move might fail if across volumes; fallback to copy.
-                foreach (var sourcePath in Directory.EnumerateFiles(legacyPath, "*", SearchOption.AllDirectories))
+                // Move might fail if across volumes; fallback to copy-then-delete.
+                var copiedFiles = new List<string>();
+                try
                 {
-                    var relativePath = Path.GetRelativePath(legacyPath, sourcePath);
-                    var destinationPath = Path.Combine(currentPath, relativePath);
-                    Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
-                    File.Copy(sourcePath, destinationPath, overwrite: true);
-                }
+                    foreach (var sourcePath in Directory.EnumerateFiles(legacyPath, "*", SearchOption.AllDirectories))
+                    {
+                        var relativePath = Path.GetRelativePath(legacyPath, sourcePath);
+                        var destinationPath = Path.Combine(currentPath, relativePath);
+                        Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
+                        File.Copy(sourcePath, destinationPath, overwrite: true);
+                        copiedFiles.Add(destinationPath);
+                    }
 
-                // Best effort cleanup of legacy path
-                try { Directory.Delete(legacyPath, recursive: true); } catch { }
+                    // Only delete legacy after successful copy
+                    Directory.Delete(legacyPath, recursive: true);
+                }
+                catch
+                {
+                    // If copy fails, leave legacy data intact for next startup attempt.
+                }
             }
         }
         catch

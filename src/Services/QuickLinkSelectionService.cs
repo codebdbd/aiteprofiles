@@ -1,4 +1,5 @@
 using AiteProfiles.Core.Configuration;
+using AiteProfiles.Core.IO;
 using AiteProfiles.Models;
 using System;
 using System.Collections.Generic;
@@ -171,8 +172,7 @@ public sealed class QuickLinkSelectionService
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_lastLaunchPath)!);
-            var json = JsonSerializer.Serialize(record);
-            File.WriteAllText(_lastLaunchPath, json);
+            AtomicJsonWriter.Write(_lastLaunchPath, record);
         }
         catch (Exception ex)
         {

@@ -67,6 +67,12 @@ public sealed class ChromeLauncher
             throw new FileNotFoundException($"Directory not found: '{path}'.");
         }
 
+        var attrs = File.GetAttributes(path);
+        if ((attrs & FileAttributes.ReparsePoint) != 0)
+        {
+            throw new ArgumentException($"Symlinks and junction points are not allowed: {path}");
+        }
+
         var fullPath = Path.GetFullPath(path);
         if (fullPath.Contains("..") || fullPath.Contains("~"))
         {
@@ -153,6 +159,9 @@ public sealed class ChromeLauncher
             throw new FileNotFoundException(ChromeNotFoundMessage);
         }
     }
+
+    internal static bool IsValidUrlPublic(string url) => IsValidUrl(url);
+    internal static void EnsureChromeExecutablePublic(string? chromeExe) => EnsureChromeExecutable(chromeExe);
 }
 
 public interface IProcessRunner

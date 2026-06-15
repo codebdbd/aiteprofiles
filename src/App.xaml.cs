@@ -105,8 +105,15 @@ public partial class App : Microsoft.UI.Xaml.Application
             window.EnsureTrayBindings();
         }
         StartPipeServer(window);
-        _ = Task.Run(StartApiServerSafe);
-        _ = Task.Run(() => StartHotkeyListenerSafe(window));
+        var apiTask = Task.Run(StartApiServerSafe);
+        var hotkeyTask = Task.Run(() => StartHotkeyListenerSafe(window));
+        _ = Task.WhenAll(apiTask, hotkeyTask).ContinueWith(t =>
+        {
+            if (t.IsFaulted)
+            {
+                StartupDiagnostics.Write("StartRuntimeServices.backgroundTasks faulted", t.Exception);
+            }
+        }, TaskContinuationOptions.OnlyOnFaulted);
     }
 
     private void StartApiServerSafe()

@@ -42,7 +42,11 @@ public sealed partial class MainWindow : Window
     private DateTimeOffset _lastSignalToggleAt = DateTimeOffset.MinValue;
     private const string WindowGeometryKeyPrefix = "window/geometry";
     private int _showAnimationToken;
-
+    private bool _animationActive;
+    private long _animationStartTime;
+    private int _animationStartY;
+    private int _animationTargetY;
+    private int _animationX;
     private bool _isLoaded;
 
     public MainWindow(TrayIconService trayIconService, ILogger<MainWindow> logger)
@@ -108,7 +112,7 @@ public sealed partial class MainWindow : Window
         this.Activate();
         WindowActivationService.BringToFront(this);
         StartFocusMonitor();
-        _ = AnimatePopupInAsync();
+        AnimatePopupIn();
     }
 
     public void HideWindow()
@@ -118,6 +122,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        _animationActive = false;
         StopFocusMonitor();
         SetTrayPopupActive(false);
         _appWindow?.Hide();
@@ -508,7 +513,7 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async Task AnimatePopupInAsync()
+    private void AnimatePopupIn()
     {
         if (_appWindow is null)
         {
@@ -535,25 +540,58 @@ public sealed partial class MainWindow : Window
                 return;
             }
 
-            var elapsed = 0;
-            while (elapsed < DesignMetrics.PopupAnimationDurationMs && token == _showAnimationToken && !_isShuttingDown)
-            {
-                var t = Math.Clamp((double)elapsed / DesignMetrics.PopupAnimationDurationMs, 0.0, 1.0);
-                var eased = 1.0 - Math.Pow(1.0 - t, 3.0);
-                var y = startY - (int)Math.Round((startY - targetY) * eased);
-                _appWindow.Move(new Windows.Graphics.PointInt32(x, y));
-                await Task.Delay(DesignMetrics.PopupAnimationFrameMs).ConfigureAwait(true);
-                elapsed += DesignMetrics.PopupAnimationFrameMs;
-            }
+            _animationX = x;
+            _animationStartY = startY;
+            _animationTargetY = targetY;
+            _animationStartTime = System.Diagnostics.Stopwatch.GetTimestamp();
+            _animationActive = true;
+            _showAnimationToken = token;
 
-            if (token == _showAnimationToken && !_isShuttingDown)
-            {
-                _appWindow.Move(new Windows.Graphics.PointInt32(x, targetY));
-            }
+            Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += OnAnimationRendering;
         }
         catch (Exception ex)
         {
             _logger.LogDebug(ex, "Failed to animate popup window.");
+        }
+    }
+
+    private void OnAnimationRendering(object? sender, object e)
+    {
+        if (!_animationActive || _appWindow is null || _isShuttingDown)
+        {
+            _animationActive = false;
+            Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= OnAnimationRendering;
+            return;
+        }
+
+        var elapsedMs = (System.Diagnostics.Stopwatch.GetTimestamp() - _animationStartTime) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        var t = Math.Clamp(elapsedMs / DesignMetrics.PopupAnimationDurationMs, 0.0, 1.0);
+        var eased = 1.0 - Math.Pow(1.0 - t, 3.0);
+        var y = _animationStartY - (int)Math.Round((_animationStartY - _animationTargetY) * eased);
+
+        try
+        {
+            _appWindow.Move(new Windows.Graphics.PointInt32(_animationX, y));
+        }
+        catch
+        {
+            _animationActive = false;
+            Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= OnAnimationRendering;
+            return;
+        }
+
+        if (t >= 1.0)
+        {
+            _animationActive = false;
+            Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= OnAnimationRendering;
+            try
+            {
+                _appWindow.Move(new Windows.Graphics.PointInt32(_animationX, _animationTargetY));
+            }
+            catch
+            {
+                // best effort
+            }
         }
     }
 

@@ -378,27 +378,6 @@ public sealed class ChromeProfileScanner : IProfileScanner
         }
     }
 
-    private static void CleanupTempFile(string path)
-    {
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
-        {
-            return;
-        }
-
-        for (int i = 0; i < 3; i++)
-        {
-            try
-            {
-                File.Delete(path);
-                break;
-            }
-            catch
-            {
-                System.Threading.Thread.Sleep(100);
-            }
-        }
-    }
-
     private static double GetDiskSizeMb(string profilePath)
     {
         long totalBytes = 0;
@@ -603,8 +582,9 @@ public sealed class ChromeProfileScanner : IProfileScanner
             
             return total;
         }
-        catch
+        catch (Exception ex)
         {
+            System.Diagnostics.Debug.WriteLine($"ReadBookmarks failed: {ex.Message}");
             return null;
         }
     }
@@ -620,79 +600,35 @@ public sealed class ChromeProfileScanner : IProfileScanner
 
             return JsonNode.Parse(ReadSharedFileBytes(path)) as JsonObject;
         }
-        catch
+        catch (Exception ex)
         {
+            System.Diagnostics.Debug.WriteLine($"SafeLoadJson failed for {path}: {ex.Message}");
             return null;
         }
     }
 
     private static void ReadProfileEmailCandidates(string path, List<string> candidates)
     {
-        if (!File.Exists(path))
-        {
-            return;
-        }
-
-        try
-        {
-            var data = ReadSharedFileBytes(path);
-            var reader = new Utf8JsonReader(data);
-
-            while (reader.Read())
-            {
-                if (reader.TokenType != JsonTokenType.PropertyName)
-                {
-                    continue;
-                }
-
-                if (reader.ValueTextEquals("account_info"))
-                {
-                    if (!reader.Read())
-                    {
-                        return;
-                    }
-
-                    ReadAccountInfoEmails(ref reader, candidates);
-                    continue;
-                }
-
-                if (reader.ValueTextEquals("profile"))
-                {
-                    if (!reader.Read())
-                    {
-                        return;
-                    }
-
-                    ReadProfileSectionEmails(ref reader, candidates);
-                    continue;
-                }
-
-                if (reader.ValueTextEquals("signin"))
-                {
-                    if (!reader.Read())
-                    {
-                        return;
-                    }
-
-                    ReadSigninSectionEmails(ref reader, candidates);
-                    continue;
-                }
-
-                if (!reader.Read())
-                {
-                    return;
-                }
-
-                reader.Skip();
-            }
-        }
-        catch
-        {
-            // best effort parity with other profile metadata reads
-        }
+        ReadPreferencesSections(
+            path,
+            onAccountInfo: (ref Utf8JsonReader r) => ReadAccountInfoEmails(ref r, candidates),
+            onProfile: (ref Utf8JsonReader r) => ReadProfileSectionEmails(ref r, candidates),
+            onSignin: (ref Utf8JsonReader r) => ReadSigninSectionEmails(ref r, candidates));
     }
 
     private static void ReadProfileDisplayNameCandidates(string path, List<string> candidates)
+    {
+        ReadPreferencesSections(
+            path,
+            onAccountInfo: (ref Utf8JsonReader r) => ReadAccountInfoDisplayNames(ref r, candidates),
+            onProfile: (ref Utf8JsonReader r) => ReadProfileSectionDisplayNames(ref r, candidates));
+    }
+
+    private static void ReadPreferencesSections(
+        string path,
+        ReadSectionHandler onAccountInfo,
+        ReadSectionHandler onProfile,
+        ReadSectionHandler? onSignin = null)
     {
         if (!File.Exists(path))
         {
@@ -713,38 +649,36 @@ public sealed class ChromeProfileScanner : IProfileScanner
 
                 if (reader.ValueTextEquals("account_info"))
                 {
-                    if (!reader.Read())
-                    {
-                        return;
-                    }
-
-                    ReadAccountInfoDisplayNames(ref reader, candidates);
+                    if (!reader.Read()) return;
+                    onAccountInfo(ref reader);
                     continue;
                 }
 
                 if (reader.ValueTextEquals("profile"))
                 {
-                    if (!reader.Read())
-                    {
-                        return;
-                    }
-
-                    ReadProfileSectionDisplayNames(ref reader, candidates);
+                    if (!reader.Read()) return;
+                    onProfile(ref reader);
                     continue;
                 }
 
-                if (!reader.Read())
+                if (onSignin is not null && reader.ValueTextEquals("signin"))
                 {
-                    return;
+                    if (!reader.Read()) return;
+                    onSignin(ref reader);
+                    continue;
                 }
 
+                if (!reader.Read()) return;
                 reader.Skip();
             }
         }
-        catch
+        catch (Exception ex)
         {
+            System.Diagnostics.Debug.WriteLine($"ReadPreferencesSections failed for {path}: {ex.Message}");
         }
     }
+
+    private delegate void ReadSectionHandler(ref Utf8JsonReader reader);
 
     private static void ReadAccountInfoEmails(ref Utf8JsonReader reader, List<string> candidates)
     {

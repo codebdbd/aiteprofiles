@@ -43,3 +43,4 @@ Full documentation is available in the [docs](docs/) directory:
 - [Build](docs/BUILD.md) - Building and deployment instructions
 - [Troubleshooting](docs/TROUBLESHOOTING.md) - Common issues and solutions
 - [Data Flow](docs/DATA_FLOW.md) - How data moves through the application
+- [Localization](docs/LOCALIZATION_PLAN.md) - Multi-language support plan

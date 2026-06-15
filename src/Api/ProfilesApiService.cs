@@ -49,8 +49,9 @@ public sealed class ProfilesApiService
 
             return ApiResult.OkWithFolder(target);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            System.Diagnostics.Debug.WriteLine($"OpenProfile failed: {ex.Message}");
             return ApiResult.Error("Internal error");
         }
     }
@@ -74,8 +75,9 @@ public sealed class ProfilesApiService
             _chrome.OpenGmailCompose(target);
             return ApiResult.OkWithFolder(target);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            System.Diagnostics.Debug.WriteLine($"ComposeEmail failed: {ex.Message}");
             return ApiResult.Error("Internal error");
         }
     }

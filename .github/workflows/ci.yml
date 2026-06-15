@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '8.0.x'
+
+    - name: Restore dependencies
+      run: dotnet restore src/AiteProfiles.csproj
+
+    - name: Build
+      run: dotnet build src/AiteProfiles.csproj -c Release -p:Platform=x64 --no-restore
+
+    - name: Test
+      run: dotnet test tests/AiteProfiles.Tests/AiteProfiles.Tests.csproj -c Release --no-build --verbosity normal
+
+    - name: Upload build artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: AiteProfiles-x64
+        path: src/bin/x64/Release/net8.0-windows10.0.19041.0/win-x64/publish/
+        retention-days: 7

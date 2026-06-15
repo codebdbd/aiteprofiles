@@ -9,6 +9,14 @@ namespace AiteProfiles.Core.Imaging;
 
 public static class IconUtilities
 {
+    private static readonly Regex FillRegex = new(
+        "fill\\s*=\\s*\"(?!none\\b|currentColor\\b)[^\"]+\"",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex StrokeRegex = new(
+        "stroke\\s*=\\s*\"(?!none\\b|currentColor\\b)[^\"]+\"",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
     public static bool LogIconDiagnostics(
         string iconPath,
         string owner,
@@ -135,13 +143,8 @@ public static class IconUtilities
 
     private static string ApplySvgColor(string svg, string colorHex)
     {
-        var fillRegex = new Regex("fill\\s*=\\s*\"(?!none\\b|currentColor\\b)[^\"]+\"",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        var strokeRegex = new Regex("stroke\\s*=\\s*\"(?!none\\b|currentColor\\b)[^\"]+\"",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-        var result = fillRegex.Replace(svg, $"fill=\"{colorHex}\"");
-        result = strokeRegex.Replace(result, $"stroke=\"{colorHex}\"");
+        var result = FillRegex.Replace(svg, $"fill=\"{colorHex}\"");
+        result = StrokeRegex.Replace(result, $"stroke=\"{colorHex}\"");
         return result;
     }
 
