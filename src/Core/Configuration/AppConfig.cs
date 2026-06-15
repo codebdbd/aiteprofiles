@@ -25,7 +25,7 @@ public static class AppConfig
     }
 
     private static readonly object _settingsLock = new();
-    public const string AppVersion = "1.0.0";
+    public const string AppVersion = "0.0.1";
     public const string AppName = "AiteProfiles";
     public const string AppOrganization = "Codebdbdb";
     public const int IconSize = 48;
